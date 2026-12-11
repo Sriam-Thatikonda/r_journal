@@ -38,7 +38,10 @@ import com.baverika.r_journal.repository.EventRepository
 import com.baverika.r_journal.repository.JournalRepository
 import com.baverika.r_journal.repository.PasswordRepository
 import com.baverika.r_journal.repository.QuickNoteRepository
+import com.baverika.r_journal.repository.SettingsMilestoneTargetStore
 import com.baverika.r_journal.repository.SettingsRepository
+import com.baverika.r_journal.repository.StopwatchRepository
+import com.baverika.r_journal.stopwatch.StopwatchEngine
 import com.baverika.r_journal.ui.components.AmbientBackdrop
 import com.baverika.r_journal.ui.components.FloatingBottomDock
 import com.baverika.r_journal.ui.components.PremiumDrawerContent
@@ -61,6 +64,12 @@ import com.baverika.r_journal.ui.viewmodel.JournalViewModelFactory
 import com.baverika.r_journal.ui.viewmodel.PasswordViewModelFactory
 import com.baverika.r_journal.ui.viewmodel.QuickNoteViewModelFactory
 import com.baverika.r_journal.ui.viewmodel.SearchViewModelFactory
+import com.baverika.r_journal.ui.viewmodel.StopwatchHistoryViewModel
+import com.baverika.r_journal.ui.viewmodel.StopwatchHistoryViewModelFactory
+import com.baverika.r_journal.ui.viewmodel.StopwatchViewModel
+import com.baverika.r_journal.ui.viewmodel.StopwatchViewModelFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -74,6 +83,7 @@ class MainActivity : FragmentActivity() {
     private var isLocked by mutableStateOf(true)
     private var lockErrorMessage by mutableStateOf<String?>(null)
     private lateinit var settingsRepo: SettingsRepository
+    private var stopwatchRepo: StopwatchRepository? = null
 
     companion object {
         fun updateSecureWindowFlag(activity: android.app.Activity?, enabled: Boolean) {
@@ -107,6 +117,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        stopwatchRepo?.let { repo ->
+            CoroutineScope(Dispatchers.IO).launch {
+                repo.checkpointIfRunning()
+            }
+        }
         if (
             !isChangingConfigurations &&
             settingsRepo.isBiometricEnabled &&
@@ -151,6 +166,20 @@ class MainActivity : FragmentActivity() {
 
         // Challenge Tracker repository
         val challengeRepo = ChallengeRepository(db.challengeDao())
+
+        // Stopwatch repository
+        val stopwatchEngine = StopwatchEngine(
+            bootCountProvider = { StopwatchEngine.readBootCount(this) }
+        )
+        val localStopwatchRepo = StopwatchRepository(
+            dao = db.stopwatchDao(),
+            engine = stopwatchEngine,
+            targetStore = SettingsMilestoneTargetStore(settingsRepo)
+        )
+        stopwatchRepo = localStopwatchRepo
+        lifecycleScope.launch(Dispatchers.IO) {
+            localStopwatchRepo.ensureRestored()
+        }
 
 
         // Biometric Lock State
@@ -230,6 +259,7 @@ class MainActivity : FragmentActivity() {
                         trackerRepo = trackerRepo,
                         cravingRepo = cravingRepo,
                         challengeRepo = challengeRepo,
+                        stopwatchRepo = localStopwatchRepo,
                         settingsRepo = settingsRepo,
                         initialRoute = initialRoute,
                         onThemeChanged = { newTheme -> currentTheme = newTheme },
@@ -255,6 +285,7 @@ fun MainApp(
     trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
     cravingRepo: CravingQuestRepository,
     challengeRepo: ChallengeRepository,
+    stopwatchRepo: StopwatchRepository,
     settingsRepo: SettingsRepository = SettingsRepository(LocalContext.current),
     initialRoute: String = "archive",
     onThemeChanged: (AppTheme) -> Unit = {},
@@ -374,6 +405,8 @@ fun MainApp(
             currentRoute == "year_in_pixels" -> "Mood Heatmap"
             currentRoute == "search" -> "Search"
             currentRoute == "dashboard" -> "Dashboard"
+            currentRoute == "stopwatch" -> "Stopwatch"
+            currentRoute == "stopwatch_history" -> "Stopwatch History"
             currentRoute == "settings" -> "Settings"
             currentRoute?.startsWith("chat_input") == true -> {
                 val backStackEntry = navController.currentBackStackEntry
@@ -463,7 +496,8 @@ fun MainApp(
                     "add_craving",
                     "create_challenge",
                     "image_viewer",
-                    "search"
+                    "search",
+                    "stopwatch"
                 )
                 val hideGlobalTopBar = screensWithCustomHeader.contains(currentRoute) ||
                     currentRoute?.startsWith("search") == true ||
@@ -666,9 +700,30 @@ fun MainApp(
                             journalRepo = journalRepo,
                             taskRepo = taskRepo,
                             habitViewModel = habitViewModel,
+                            stopwatchRepo = stopwatchRepo,
                             onYearInPixelsClick = { navController.navigate("year_in_pixels") },
                             onNavigate = { route -> navController.navigate(route) }
                         )
+                    }
+
+                    // Stopwatch
+                    composable("stopwatch") {
+                        val stopwatchViewModel: StopwatchViewModel = viewModel(
+                            factory = StopwatchViewModelFactory(stopwatchRepo)
+                        )
+                        StopwatchScreen(
+                            viewModel = stopwatchViewModel,
+                            onBack = { navController.popBackStack() },
+                            onOpenHistory = { navController.navigate("stopwatch_history") }
+                        )
+                    }
+
+                    // Stopwatch History
+                    composable("stopwatch_history") {
+                        val historyViewModel: StopwatchHistoryViewModel = viewModel(
+                            factory = StopwatchHistoryViewModelFactory(stopwatchRepo)
+                        )
+                        StopwatchHistoryScreen(viewModel = historyViewModel)
                     }
 
                     // Year in Pixels

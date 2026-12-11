@@ -3,6 +3,7 @@ package com.baverika.r_journal.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,18 +24,27 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +69,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.baverika.r_journal.data.local.entity.StopwatchActivityType
 import com.baverika.r_journal.data.model.MilestoneStats
+import com.baverika.r_journal.stopwatch.ActivityMilestoneProgress
+import com.baverika.r_journal.stopwatch.StopwatchEngine
 import com.baverika.r_journal.ui.theme.JetBrainsMonoFamily
 import com.baverika.r_journal.ui.theme.LocalDesignTokens
 import com.baverika.r_journal.ui.theme.pressScale
@@ -71,6 +84,9 @@ import java.util.Locale
 @Composable
 fun MilestoneCardDialog(
     stats: MilestoneStats,
+    plankMilestone: ActivityMilestoneProgress? = null,
+    meditationMilestone: ActivityMilestoneProgress? = null,
+    onUpdateActivityTarget: ((StopwatchActivityType, Long) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -79,6 +95,7 @@ fun MilestoneCardDialog(
     val scope = rememberCoroutineScope()
     val graphicsLayer = rememberGraphicsLayer()
     var isSharing by remember { mutableStateOf(false) }
+    var editingActivity by remember { mutableStateOf<ActivityMilestoneProgress?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -117,7 +134,51 @@ fun MilestoneCardDialog(
                                 drawLayer(graphicsLayer)
                             }
                     ) {
-                        MilestoneShareableCardContent(stats = stats)
+                        MilestoneShareableCardContent(
+                            stats = stats,
+                            plankMilestone = plankMilestone,
+                            meditationMilestone = meditationMilestone,
+                            onEditActivityTarget = if (onUpdateActivityTarget != null) {
+                                { progress -> editingActivity = progress }
+                            } else null
+                        )
+                    }
+                }
+
+                if (onUpdateActivityTarget != null && (plankMilestone != null || meditationMilestone != null)) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        plankMilestone?.let { plank ->
+                            OutlinedButton(
+                                onClick = { editingActivity = plank },
+                                shape = CircleShape,
+                                border = tokens.strokeSubtle,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (plank.hasTarget) "Edit Plank Goal" else "Set Plank Goal",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                        meditationMilestone?.let { meditation ->
+                            OutlinedButton(
+                                onClick = { editingActivity = meditation },
+                                shape = CircleShape,
+                                border = tokens.strokeSubtle,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (meditation.hasTarget) "Edit Meditation Goal" else "Set Meditation Goal",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -203,10 +264,27 @@ fun MilestoneCardDialog(
             }
         }
     }
+
+    val targetEditing = editingActivity
+    if (targetEditing != null && onUpdateActivityTarget != null) {
+        ActivityTargetConfigDialog(
+            milestone = targetEditing,
+            onDismiss = { editingActivity = null },
+            onSave = { newTargetMillis ->
+                onUpdateActivityTarget(targetEditing.activityType, newTargetMillis)
+                editingActivity = null
+            }
+        )
+    }
 }
 
 @Composable
-private fun MilestoneShareableCardContent(stats: MilestoneStats) {
+private fun MilestoneShareableCardContent(
+    stats: MilestoneStats,
+    plankMilestone: ActivityMilestoneProgress? = null,
+    meditationMilestone: ActivityMilestoneProgress? = null,
+    onEditActivityTarget: ((ActivityMilestoneProgress) -> Unit)? = null
+) {
     val tokens = LocalDesignTokens.current
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.getDefault()) }
     val formattedWords = numberFormat.format(stats.totalWordsWritten)
@@ -309,6 +387,37 @@ private fun MilestoneShareableCardContent(stats: MilestoneStats) {
                 title = "Total Days Journaled",
                 value = "${stats.totalDaysJournaled} / ${stats.totalDaysInPeriod} days"
             )
+
+            if (plankMilestone != null || meditationMilestone != null) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = tokens.borderSubtle
+                )
+                Text(
+                    text = "ACTIVITY MILESTONES",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                plankMilestone?.let { plank ->
+                    ActivityMilestoneRow(
+                        progress = plank,
+                        icon = Icons.Default.FitnessCenter,
+                        iconTint = Color(0xFF4FC3F7),
+                        onClick = onEditActivityTarget?.let { cb -> { cb(plank) } }
+                    )
+                }
+                meditationMilestone?.let { meditation ->
+                    ActivityMilestoneRow(
+                        progress = meditation,
+                        icon = Icons.Default.SelfImprovement,
+                        iconTint = Color(0xFFBA68C8),
+                        onClick = onEditActivityTarget?.let { cb -> { cb(meditation) } }
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -380,4 +489,187 @@ private fun MilestoneMetricRow(
             }
         }
     }
+}
+
+@Composable
+private fun ActivityMilestoneRow(
+    progress: ActivityMilestoneProgress,
+    icon: ImageVector,
+    iconTint: Color,
+    onClick: (() -> Unit)?
+) {
+    val tokens = LocalDesignTokens.current
+    val statusText = when {
+        !progress.hasTarget -> "No target set"
+        progress.isCompleted -> "Completed"
+        else -> "In Progress"
+    }
+    val statusColor = when {
+        !progress.hasTarget -> MaterialTheme.colorScheme.onSurfaceVariant
+        progress.isCompleted -> Color(0xFF81C784)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Surface(
+        color = tokens.cardElevated,
+        border = tokens.strokeSubtle,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onClick() }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(iconTint.copy(alpha = 0.16f), shape = RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = progress.activityType.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val accumulatedLabel = StopwatchEngine.formatDurationHuman(progress.accumulatedMillis)
+                    val targetLabel = if (progress.hasTarget) {
+                        StopwatchEngine.formatDurationHuman(progress.targetMillis)
+                    } else {
+                        "Tap to set target"
+                    }
+                    Text(
+                        text = if (progress.hasTarget) "$accumulatedLabel / $targetLabel" else "$accumulatedLabel • $targetLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = JetBrainsMonoFamily,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = statusColor.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            if (progress.hasTarget) {
+                LinearProgressIndicator(
+                    progress = { progress.progressFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape),
+                    color = statusColor,
+                    trackColor = tokens.borderSubtle
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityTargetConfigDialog(
+    milestone: ActivityMilestoneProgress,
+    onDismiss: () -> Unit,
+    onSave: (Long) -> Unit
+) {
+    val initialTotalMinutes = (milestone.targetMillis / 60_000L).toInt()
+    val initialHours = (initialTotalMinutes / 60).takeIf { it > 0 }?.toString() ?: ""
+    val initialMinutes = (initialTotalMinutes % 60).takeIf { it > 0 || initialTotalMinutes == 0 }?.toString() ?: ""
+
+    var hoursText by remember { mutableStateOf(initialHours) }
+    var minutesText by remember { mutableStateOf(if (milestone.hasTarget) initialMinutes else "") }
+
+    val parsedHours = hoursText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val parsedMinutes = minutesText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val newTargetMillis = ((parsedHours * 60L) + parsedMinutes) * 60_000L
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${milestone.activityType.displayName} Target") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Set your accumulated target duration for ${milestone.activityType.displayName}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = hoursText,
+                        onValueChange = { input ->
+                            hoursText = input.filter { it.isDigit() }.take(4)
+                        },
+                        label = { Text("Hours") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = minutesText,
+                        onValueChange = { input ->
+                            minutesText = input.filter { it.isDigit() }.take(4)
+                        },
+                        label = { Text("Minutes") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(newTargetMillis) },
+                enabled = newTargetMillis > 0L
+            ) {
+                Text("Save Target")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (milestone.hasTarget) {
+                    TextButton(onClick = { onSave(0L) }) {
+                        Text("Clear")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
 }

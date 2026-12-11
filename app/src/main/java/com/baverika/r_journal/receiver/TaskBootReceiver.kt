@@ -24,6 +24,20 @@ class TaskBootReceiver : BroadcastReceiver() {
                         // Non-fatal
                     }
                     val db = JournalDatabase.getDatabase(context)
+                    try {
+                        val settingsRepo = com.baverika.r_journal.repository.SettingsRepository(context)
+                        val stopwatchEngine = com.baverika.r_journal.stopwatch.StopwatchEngine(
+                            bootCountProvider = { com.baverika.r_journal.stopwatch.StopwatchEngine.readBootCount(context) }
+                        )
+                        val stopwatchRepo = com.baverika.r_journal.repository.StopwatchRepository(
+                            dao = db.stopwatchDao(),
+                            engine = stopwatchEngine,
+                            targetStore = com.baverika.r_journal.repository.SettingsMilestoneTargetStore(settingsRepo)
+                        )
+                        stopwatchRepo.recoverAfterRebootIfNeeded()
+                    } catch (_: Exception) {
+                        // Non-fatal; StopwatchRepository.ensureRestored() also handles recovery idempotently
+                    }
                     val activeTasks = db.taskDao().getActiveTasksWithFutureReminders(System.currentTimeMillis())
                     for (task in activeTasks) {
                         val reminderTime = task.reminderTime ?: continue

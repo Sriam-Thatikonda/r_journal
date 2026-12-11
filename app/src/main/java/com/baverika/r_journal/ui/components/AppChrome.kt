@@ -69,6 +69,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.VpnKey
@@ -849,6 +850,12 @@ fun PremiumDrawerContent(
             label = "Trackers",
             isSelected = currentRoute == "trackers",
             onClick = { onScreenSelected("trackers") }
+        )
+        PremiumDrawerItem(
+            icon = Icons.Filled.Timer,
+            label = "Stopwatch",
+            isSelected = currentRoute == "stopwatch",
+            onClick = { onScreenSelected("stopwatch") }
         )
 
         DrawerDivider()

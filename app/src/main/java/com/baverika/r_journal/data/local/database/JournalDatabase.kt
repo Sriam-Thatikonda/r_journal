@@ -33,9 +33,12 @@ import com.baverika.r_journal.utils.ChallengeTypeConverters
         CravingLogEntity::class,
         ChallengeEntity::class,
         Tracker::class,
-        TrackerHistory::class
+        TrackerHistory::class,
+        StopwatchSession::class,
+        StopwatchLap::class,
+        StopwatchActiveState::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 @TypeConverters(Converters::class, ChallengeTypeConverters::class)
@@ -53,6 +56,7 @@ abstract class JournalDatabase : RoomDatabase() {
     abstract fun lifeTrackerDao(): LifeTrackerDao
     abstract fun cravingLogDao(): CravingLogDao
     abstract fun trackerDao(): TrackerDao
+    abstract fun stopwatchDao(): StopwatchDao
 
     companion object {
         @Volatile
@@ -359,6 +363,54 @@ abstract class JournalDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `stopwatch_sessions` (
+                        `id` TEXT NOT NULL,
+                        `activityType` TEXT NOT NULL,
+                        `startedAt` INTEGER NOT NULL,
+                        `endedAt` INTEGER NOT NULL,
+                        `durationMillis` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stopwatch_sessions_status` ON `stopwatch_sessions` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stopwatch_sessions_activityType_startedAt` ON `stopwatch_sessions` (`activityType`, `startedAt`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `stopwatch_laps` (
+                        `id` TEXT NOT NULL,
+                        `sessionId` TEXT NOT NULL,
+                        `lapNumber` INTEGER NOT NULL,
+                        `splitMillis` INTEGER NOT NULL,
+                        `totalElapsedMillis` INTEGER NOT NULL,
+                        `recordedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`sessionId`) REFERENCES `stopwatch_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stopwatch_laps_sessionId` ON `stopwatch_laps` (`sessionId`)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `stopwatch_active_state` (
+                        `id` INTEGER NOT NULL,
+                        `sessionId` TEXT NOT NULL,
+                        `activityType` TEXT NOT NULL,
+                        `isRunning` INTEGER NOT NULL,
+                        `accumulatedMillis` INTEGER NOT NULL,
+                        `lastStartElapsedRealtimeMillis` INTEGER NOT NULL,
+                        `lastStartWallClockMillis` INTEGER NOT NULL,
+                        `lastCheckpointWallClockMillis` INTEGER NOT NULL,
+                        `bootCount` INTEGER NOT NULL,
+                        `startedAtWallClockMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+            }
+        }
+
         fun getDatabase(context: Context): JournalDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -370,7 +422,7 @@ abstract class JournalDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
-                    MIGRATION_17_18
+                    MIGRATION_17_18, MIGRATION_18_19
                 ).build()
                 INSTANCE = instance
                 instance
@@ -388,4 +440,4 @@ abstract class JournalDatabase : RoomDatabase() {
             }
         }
     }
-}
+}

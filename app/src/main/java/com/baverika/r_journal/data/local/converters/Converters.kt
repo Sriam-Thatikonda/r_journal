@@ -191,5 +191,28 @@ class Converters {
             emptyList()
         }
     }
+
+    // -------------------------------
+    // Stopwatch converters
+    // -------------------------------
+    @TypeConverter
+    fun fromStopwatchActivityType(type: com.baverika.r_journal.data.local.entity.StopwatchActivityType): String {
+        return type.name
+    }
+
+    @TypeConverter
+    fun toStopwatchActivityType(value: String): com.baverika.r_journal.data.local.entity.StopwatchActivityType {
+        return com.baverika.r_journal.data.local.entity.StopwatchActivityType.fromString(value)
+    }
+
+    @TypeConverter
+    fun fromStopwatchSessionStatus(status: com.baverika.r_journal.data.local.entity.StopwatchSessionStatus): String {
+        return status.name
+    }
+
+    @TypeConverter
+    fun toStopwatchSessionStatus(value: String): com.baverika.r_journal.data.local.entity.StopwatchSessionStatus {
+        return com.baverika.r_journal.data.local.entity.StopwatchSessionStatus.fromString(value)
+    }
 }
 

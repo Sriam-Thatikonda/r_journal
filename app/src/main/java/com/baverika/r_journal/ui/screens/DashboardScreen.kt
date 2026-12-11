@@ -21,8 +21,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.baverika.r_journal.data.local.entity.StopwatchActivityType
 import com.baverika.r_journal.repository.JournalRepository
+import com.baverika.r_journal.repository.StopwatchRepository
 import com.baverika.r_journal.repository.TaskRepository
+import com.baverika.r_journal.stopwatch.ActivityDashboardSummary
+import com.baverika.r_journal.stopwatch.ActivityMilestoneProgress
+import com.baverika.r_journal.stopwatch.StopwatchEngine
 import com.baverika.r_journal.ui.components.MilestoneCardDialog
 import com.baverika.r_journal.ui.components.PremiumSectionHeader
 import com.baverika.r_journal.ui.theme.JetBrainsMonoFamily
@@ -41,6 +46,7 @@ fun DashboardScreen(
     journalRepo: JournalRepository,
     taskRepo: TaskRepository,
     habitViewModel: HabitViewModel,
+    stopwatchRepo: StopwatchRepository? = null,
     onYearInPixelsClick: () -> Unit,
     onNavigate: ((String) -> Unit)? = null
 ) {
@@ -51,6 +57,18 @@ fun DashboardScreen(
     val moodStats by journalRepo.moodStats.collectAsState(initial = JournalRepository.MoodStats(0f, 0f))
     val habits by habitViewModel.habitState.collectAsState()
     val weeklyStats by habitViewModel.weeklyStats.collectAsState()
+    val plankSummary by (stopwatchRepo?.plankDashboardSummary
+        ?: kotlinx.coroutines.flow.flowOf(ActivityDashboardSummary(StopwatchActivityType.PLANK, 0L, 0L)))
+        .collectAsState(initial = ActivityDashboardSummary(StopwatchActivityType.PLANK, 0L, 0L))
+    val meditationSummary by (stopwatchRepo?.meditationDashboardSummary
+        ?: kotlinx.coroutines.flow.flowOf(ActivityDashboardSummary(StopwatchActivityType.MEDITATION, 0L, 0L)))
+        .collectAsState(initial = ActivityDashboardSummary(StopwatchActivityType.MEDITATION, 0L, 0L))
+    val plankMilestone by (stopwatchRepo?.plankMilestoneProgress
+        ?: kotlinx.coroutines.flow.flowOf<ActivityMilestoneProgress?>(null))
+        .collectAsState(initial = null)
+    val meditationMilestone by (stopwatchRepo?.meditationMilestoneProgress
+        ?: kotlinx.coroutines.flow.flowOf<ActivityMilestoneProgress?>(null))
+        .collectAsState(initial = null)
 
     val milestoneStats = remember(entries, tasks) {
         MilestoneCalculator.calculateCurrentYearStats(entries, tasks)
@@ -139,6 +157,11 @@ fun DashboardScreen(
         if (showMilestoneDialog) {
             MilestoneCardDialog(
                 stats = milestoneStats,
+                plankMilestone = plankMilestone,
+                meditationMilestone = meditationMilestone,
+                onUpdateActivityTarget = if (stopwatchRepo != null) {
+                    { activity, targetMillis -> stopwatchRepo.setMilestoneTarget(activity, targetMillis) }
+                } else null,
                 onDismiss = { showMilestoneDialog = false }
             )
         }
@@ -349,6 +372,28 @@ fun DashboardScreen(
             StatsSummaryCard(stats = moodStats)
         }
 
+        // Stopwatch Activity Summaries (Plank & Meditation)
+        if (stopwatchRepo != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PremiumSectionHeader("Stopwatch Summary")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StopwatchSummaryCard(
+                        summary = plankSummary,
+                        icon = Icons.Default.FitnessCenter,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StopwatchSummaryCard(
+                        summary = meditationSummary,
+                        icon = Icons.Default.SelfImprovement,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
         // --- ZONE 3: DEEP DIVES & EXPLORATION ---
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PremiumSectionHeader("Deep Dives & Insights")
@@ -393,6 +438,86 @@ fun DashboardScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun StopwatchSummaryCard(
+    summary: ActivityDashboardSummary,
+    icon: ImageVector,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalDesignTokens.current
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(tokens.cardRadius),
+        colors = CardDefaults.cardColors(
+            containerColor = tokens.cardContainer
+        ),
+        border = tokens.strokeSubtle
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = summary.activityType.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Column {
+                Text(
+                    text = "All-time",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = StopwatchEngine.formatDurationHuman(summary.allTimeMillis),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Column {
+                Text(
+                    text = "This month",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = StopwatchEngine.formatDurationHuman(summary.currentMonthMillis),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 
