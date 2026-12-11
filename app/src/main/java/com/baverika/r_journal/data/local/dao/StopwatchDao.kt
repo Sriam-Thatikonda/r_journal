@@ -60,6 +60,37 @@ interface StopwatchDao {
     @Query("SELECT * FROM stopwatch_sessions WHERE status = 'COMPLETED' ORDER BY startedAt DESC")
     fun observeCompletedSessions(): Flow<List<StopwatchSession>>
 
+    @Query("SELECT * FROM stopwatch_sessions WHERE status = 'COMPLETED' ORDER BY startedAt DESC")
+    suspend fun getCompletedSessionsSync(): List<StopwatchSession>
+
+    @Query(
+        """
+        SELECT l.* FROM stopwatch_laps l
+        INNER JOIN stopwatch_sessions s ON l.sessionId = s.id
+        WHERE s.status = 'COMPLETED'
+        ORDER BY l.recordedAt ASC, l.lapNumber ASC
+        """
+    )
+    suspend fun getCompletedSessionLapsSync(): List<StopwatchLap>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSessions(sessions: List<StopwatchSession>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLaps(laps: List<StopwatchLap>)
+
+    @Transaction
+    suspend fun importCompletedSessionsWithLaps(
+        sessions: List<StopwatchSession>,
+        laps: List<StopwatchLap>
+    ) {
+        if (sessions.isEmpty()) return
+        insertSessions(sessions)
+        if (laps.isNotEmpty()) {
+            insertLaps(laps)
+        }
+    }
+
     @Query("SELECT * FROM stopwatch_sessions WHERE status != 'COMPLETED' ORDER BY startedAt DESC LIMIT 1")
     suspend fun getLatestUnfinishedSession(): StopwatchSession?
 

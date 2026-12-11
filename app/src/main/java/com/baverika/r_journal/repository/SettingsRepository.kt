@@ -30,8 +30,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_LAST_TASK_SUMMARY_NOTIFIED_DATE = "last_task_summary_notified_date"
         private const val KEY_LAST_JOURNAL_NOTIFIED_DATE = "last_journal_notified_date"
         private const val KEY_LAST_EVENT_NOTIFIED_DATE = "last_event_notified_date"
-        private const val KEY_STOPWATCH_PLANK_TARGET_MILLIS = "stopwatch_plank_target_millis"
-        private const val KEY_STOPWATCH_MEDITATION_TARGET_MILLIS = "stopwatch_meditation_target_millis"
+        private const val KEY_STOPWATCH_KEEP_SCREEN_ON = "stopwatch_keep_screen_on"
     }
 
     var notifTasksEnabled: Boolean
@@ -139,11 +138,7 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_APP_FONT_STYLE, value.name).apply()
         }
 
-    var plankMilestoneTargetMillis: Long
-        get() = prefs.getLong(KEY_STOPWATCH_PLANK_TARGET_MILLIS, 0L).coerceAtLeast(0L)
-        set(value) = prefs.edit().putLong(KEY_STOPWATCH_PLANK_TARGET_MILLIS, value.coerceAtLeast(0L)).apply()
-
-    var meditationMilestoneTargetMillis: Long
-        get() = prefs.getLong(KEY_STOPWATCH_MEDITATION_TARGET_MILLIS, 0L).coerceAtLeast(0L)
-        set(value) = prefs.edit().putLong(KEY_STOPWATCH_MEDITATION_TARGET_MILLIS, value.coerceAtLeast(0L)).apply()
+    var stopwatchKeepScreenOn: Boolean
+        get() = prefs.getBoolean(KEY_STOPWATCH_KEEP_SCREEN_ON, true)
+        set(value) = prefs.edit().putBoolean(KEY_STOPWATCH_KEEP_SCREEN_ON, value).apply()
 }

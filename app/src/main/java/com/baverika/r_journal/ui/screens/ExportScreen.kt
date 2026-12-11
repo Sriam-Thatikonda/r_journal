@@ -46,6 +46,7 @@ fun ExportScreen(
     passwordRepo: PasswordRepository,
     trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
     challengeRepo: com.baverika.r_journal.repository.ChallengeRepository,
+    stopwatchRepo: com.baverika.r_journal.repository.StopwatchRepository,
     context: Context
 ) {
     val journals by journalRepo.allEntries.collectAsState(initial = emptyList())
@@ -61,6 +62,7 @@ fun ExportScreen(
     val passwords by passwordRepo.allPasswords.collectAsState(initial = emptyList())
     val trackers by trackerRepo.allTrackersFlow.collectAsState(initial = emptyList())
     val challenges by challengeRepo.getAllChallengesFlow().collectAsState(initial = emptyList())
+    val stopwatchSessions by stopwatchRepo.completedSessions.collectAsState(initial = emptyList())
     val mineEntryState by produceState<com.baverika.r_journal.data.local.entity.JournalEntry?>(initialValue = null) {
         value = journalRepo.getEntryById("mine")
     }
@@ -76,16 +78,17 @@ fun ExportScreen(
     var exportLifeTrackers by remember { mutableStateOf(true) }
     var exportTrackers by remember { mutableStateOf(true) }
     var exportChallenges by remember { mutableStateOf(true) }
+    var exportStopwatch by remember { mutableStateOf(true) }
     var exportEvents by remember { mutableStateOf(true) }
     var exportPasswords by remember { mutableStateOf(true) }
 
     val allSelected = exportJournals && exportMine && exportNotes && exportTasks && exportHabits &&
             exportQuotes && exportLifeTrackers && exportTrackers && exportChallenges &&
-            exportEvents && exportPasswords
+            exportStopwatch && exportEvents && exportPasswords
 
     val hasAnySelected = exportJournals || exportMine || exportNotes || exportTasks || exportHabits ||
             exportQuotes || exportLifeTrackers || exportTrackers || exportChallenges ||
-            exportEvents || exportPasswords
+            exportStopwatch || exportEvents || exportPasswords
 
     val scope = rememberCoroutineScope()
     var isExporting by remember { mutableStateOf(false) }
@@ -103,6 +106,8 @@ fun ExportScreen(
             val (success, message) = withContext(Dispatchers.IO) {
                 val trackerHistory = if (exportTrackers) trackerRepo.getAllHistorySync() else emptyList()
                 val challengeEntities = if (exportChallenges) challengeRepo.getAllChallengesSync() else emptyList()
+                val stopwatchExportSessions = if (exportStopwatch) stopwatchRepo.getCompletedSessionsSync() else emptyList()
+                val stopwatchExportLaps = if (exportStopwatch) stopwatchRepo.getCompletedSessionLapsSync() else emptyList()
                 val mineEntry = if (exportMine) journalRepo.getEntryById("mine") else null
                 ExportUtils.exportAll(
                     context,
@@ -121,7 +126,9 @@ fun ExportScreen(
                     trackerHistory,
                     challengeEntities,
                     mineEntry,
-                    passphrase
+                    passphrase,
+                    stopwatchExportSessions,
+                    stopwatchExportLaps
                 )
             }
             isExporting = false
@@ -265,6 +272,7 @@ fun ExportScreen(
                                         exportLifeTrackers = next
                                         exportTrackers = next
                                         exportChallenges = next
+                                        exportStopwatch = next
                                         exportEvents = next
                                         exportPasswords = next
                                     },
@@ -289,6 +297,7 @@ fun ExportScreen(
                                 ExportItem("🏆", "Milestones", lifeTrackers.size, exportLifeTrackers) { exportLifeTrackers = !exportLifeTrackers },
                                 ExportItem("📊", "Trackers", trackers.size, exportTrackers) { exportTrackers = !exportTrackers },
                                 ExportItem("🎯", "Challenges", challenges.size, exportChallenges) { exportChallenges = !exportChallenges },
+                                ExportItem("⏱️", "Stopwatch", stopwatchSessions.size, exportStopwatch) { exportStopwatch = !exportStopwatch },
                                 ExportItem("🎉", "Events", events.size, exportEvents) { exportEvents = !exportEvents },
                                 ExportItem("🔒", "Vault", passwords.size, exportPasswords) { exportPasswords = !exportPasswords }
                             )

@@ -27,17 +27,6 @@ data class HistoryActivityStats(
     val sessionCount: Int
 )
 
-data class ActivityMilestoneProgress(
-    val activityType: StopwatchActivityType,
-    val accumulatedMillis: Long,
-    val targetMillis: Long
-) {
-    val hasTarget: Boolean get() = targetMillis > 0L
-    val isCompleted: Boolean get() = hasTarget && accumulatedMillis >= targetMillis
-    val progressFraction: Float
-        get() = if (!hasTarget) 0f else (accumulatedMillis.toDouble() / targetMillis.toDouble()).toFloat().coerceIn(0f, 1f)
-}
-
 class StopwatchEngine(
     private val elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() },
     private val wallClockProvider: () -> Long = { System.currentTimeMillis() },
@@ -211,21 +200,6 @@ class StopwatchEngine(
                 totalDurationMillis = total,
                 highestSessionMillis = highest,
                 sessionCount = matching.size
-            )
-        }
-
-        fun computeMilestoneProgress(
-            completedSessions: List<StopwatchSession>,
-            activityType: StopwatchActivityType,
-            targetMillis: Long
-        ): ActivityMilestoneProgress {
-            val accumulated = completedSessions
-                .filter { it.activityType == activityType }
-                .sumOf { it.durationMillis.coerceAtLeast(0L) }
-            return ActivityMilestoneProgress(
-                activityType = activityType,
-                accumulatedMillis = accumulated,
-                targetMillis = targetMillis.coerceAtLeast(0L)
             )
         }
     }

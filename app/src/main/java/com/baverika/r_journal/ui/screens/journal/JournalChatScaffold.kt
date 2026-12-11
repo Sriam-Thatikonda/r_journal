@@ -32,9 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -43,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -104,6 +108,9 @@ fun JournalChatScaffold(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMediaPicker by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
+    var menuAnchorRect by remember { mutableStateOf<Rect?>(null) }
+    var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
     var tempImageFile by remember { mutableStateOf<File?>(null) }
 
     // Reply & highlight state
@@ -258,7 +265,14 @@ fun JournalChatScaffold(
 
     val tokens = LocalDesignTokens.current
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootCoordinates = coords
+                rootSize = coords.size
+            }
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Screen-specific top header slot (Mood picker, event banners, etc.)
             if (topHeaderContent != null) {
@@ -386,7 +400,18 @@ fun JournalChatScaffold(
                                         isCurrentEntryToday = isCurrentEntryToday,
                                         isAddedLater = false,
                                         navController = navController,
-                                        onLongClick = {
+                                        isMenuFocused = showOptionsSheet && messageActionMenuForId == message.id,
+                                        onLongClickWithCoordinates = { bubbleCoords ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            val root = rootCoordinates
+                                            menuAnchorRect = if (
+                                                root != null && bubbleCoords != null &&
+                                                root.isAttached && bubbleCoords.isAttached
+                                            ) {
+                                                root.localBoundingBoxOf(bubbleCoords, clipBounds = false)
+                                            } else {
+                                                null
+                                            }
                                             messageActionMenuForId = message.id
                                             editTextValue = TextFieldValue(
                                                 text = message.content,
@@ -497,30 +522,51 @@ fun JournalChatScaffold(
                 .padding(top = 12.dp, start = 16.dp, end = 16.dp)
         )
 
-        // Dialogs & Sheets
-        if (showOptionsSheet && messageActionMenuForId != null) {
-            MessageOptionsSheet(
-                isCurrentEntryToday = isCurrentEntryToday,
-                onDismiss = {
-                    showOptionsSheet = false
-                    messageActionMenuForId = null
-                },
-                onCopy = {
-                    val messageToCopy = entry.messages.find { it.id == messageActionMenuForId }
-                    messageToCopy?.let { clipboardManager.setText(AnnotatedString(it.content)) }
-                    showOptionsSheet = false
-                    messageActionMenuForId = null
-                },
-                onEdit = {
-                    showOptionsSheet = false
-                    showEditDialog = true
-                },
-                onDelete = {
-                    showOptionsSheet = false
-                    showDeleteDialog = true
-                }
-            )
+        // Anchored Floating Message Context Menu
+        val activeMenuMessage = if (showOptionsSheet && messageActionMenuForId != null) {
+            entry.messages.find { it.id == messageActionMenuForId }
+        } else {
+            null
         }
+        FloatingMessageContextMenu(
+            visible = activeMenuMessage != null,
+            message = activeMenuMessage,
+            anchorRect = menuAnchorRect,
+            containerSize = rootSize,
+            isCurrentEntryToday = isCurrentEntryToday,
+            onDismiss = {
+                showOptionsSheet = false
+                messageActionMenuForId = null
+                menuAnchorRect = null
+            },
+            onReply = {
+                activeMenuMessage?.let { replyToMessage = it }
+                showOptionsSheet = false
+                messageActionMenuForId = null
+                menuAnchorRect = null
+            },
+            onCopy = {
+                activeMenuMessage?.let {
+                    clipboardManager.setText(AnnotatedString(it.content))
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Copied to clipboard")
+                    }
+                }
+                showOptionsSheet = false
+                messageActionMenuForId = null
+                menuAnchorRect = null
+            },
+            onEdit = {
+                showOptionsSheet = false
+                menuAnchorRect = null
+                showEditDialog = true
+            },
+            onDelete = {
+                showOptionsSheet = false
+                menuAnchorRect = null
+                showDeleteDialog = true
+            }
+        )
 
         if (showEditDialog && messageActionMenuForId != null) {
             val messageToEdit = entry.messages.find { it.id == messageActionMenuForId }

@@ -47,7 +47,9 @@ object ExportUtils {
         trackerHistory: List<com.baverika.r_journal.data.local.entity.TrackerHistory>,
         challenges: List<com.baverika.r_journal.data.ChallengeEntity>,
         mineEntry: JournalEntry? = null,
-        vaultPassphrase: String? = null
+        vaultPassphrase: String? = null,
+        stopwatchSessions: List<com.baverika.r_journal.data.local.entity.StopwatchSession> = emptyList(),
+        stopwatchLaps: List<com.baverika.r_journal.data.local.entity.StopwatchLap> = emptyList()
     ): Pair<Boolean, String?> {
         return try {
             val timestamp = LocalDateTime.now()
@@ -285,6 +287,20 @@ object ExportUtils {
                     zos.closeEntry()
                 }
 
+                // Export Stopwatch Sessions (JSON) — MUST be before laps (FK dependency)
+                if (stopwatchSessions.isNotEmpty()) {
+                    zos.putNextEntry(ZipEntry("data/stopwatch_sessions.json"))
+                    zos.write(gson.toJson(stopwatchSessions).toByteArray())
+                    zos.closeEntry()
+                }
+
+                // Export Stopwatch Laps (JSON)
+                if (stopwatchLaps.isNotEmpty()) {
+                    zos.putNextEntry(ZipEntry("data/stopwatch_laps.json"))
+                    zos.write(gson.toJson(stopwatchLaps).toByteArray())
+                    zos.closeEntry()
+                }
+
                 // Add a README file
                 val readme = buildReadme(
                     journals.size,
@@ -298,6 +314,8 @@ object ExportUtils {
                     trackers.size,
                     trackerHistory.size,
                     challenges.size,
+                    stopwatchSessions.size,
+                    stopwatchLaps.size,
                     isVaultEncrypted
                 )
                 zos.putNextEntry(ZipEntry("README.txt"))
@@ -415,6 +433,8 @@ object ExportUtils {
         trackerCount: Int,
         trackerHistoryCount: Int,
         challengeCount: Int,
+        stopwatchSessionCount: Int,
+        stopwatchLapCount: Int,
         isVaultEncrypted: Boolean
     ): String {
         val vaultNote = if (isVaultEncrypted) {
@@ -443,6 +463,7 @@ object ExportUtils {
             - $trackerCount trackers
             - $trackerHistoryCount tracker history records
             - $challengeCount challenges
+            - $stopwatchSessionCount stopwatch sessions ($stopwatchLapCount laps)
             - $eventCount special dates/events
             - $passwordCount passwords ($vaultNote)
             
@@ -459,6 +480,8 @@ object ExportUtils {
               trackers.json         - All trackers in JSON format
               tracker_history.json  - All tracker history records in JSON format
               challenges.json       - All challenges in JSON format
+              stopwatch_sessions.json - All completed stopwatch sessions in JSON format
+              stopwatch_laps.json   - All stopwatch laps in JSON format
               events.json           - All special dates/events in JSON format
               $vaultFileLine
             /images

@@ -7,7 +7,6 @@ import com.baverika.r_journal.data.local.entity.StopwatchLap
 import com.baverika.r_journal.data.local.entity.StopwatchSession
 import com.baverika.r_journal.data.local.entity.StopwatchSessionStatus
 import com.baverika.r_journal.data.local.entity.StopwatchSessionWithLaps
-import com.baverika.r_journal.repository.MilestoneTargetStore
 import com.baverika.r_journal.repository.StopwatchRepository
 import com.baverika.r_journal.stopwatch.StopwatchEngine
 import com.baverika.r_journal.ui.viewmodel.StopwatchActivityFilter
@@ -119,6 +118,33 @@ class StopwatchTest {
                     .sortedByDescending { it.startedAt }
             }
 
+        override suspend fun getCompletedSessionsSync(): List<StopwatchSession> =
+            sessionsFlow.value.values
+                .filter { it.status == StopwatchSessionStatus.COMPLETED }
+                .sortedByDescending { it.startedAt }
+
+        override suspend fun getCompletedSessionLapsSync(): List<StopwatchLap> {
+            val completedIds = sessionsFlow.value.values
+                .filter { it.status == StopwatchSessionStatus.COMPLETED }
+                .map { it.id }
+                .toSet()
+            return lapsFlow.value
+                .filter { it.sessionId in completedIds }
+                .sortedWith(compareBy<StopwatchLap> { it.recordedAt }.thenBy { it.lapNumber })
+        }
+
+        override suspend fun insertSessions(sessions: List<StopwatchSession>) {
+            val map = sessionsFlow.value.toMutableMap()
+            sessions.forEach { map[it.id] = it }
+            sessionsFlow.value = map
+        }
+
+        override suspend fun insertLaps(laps: List<StopwatchLap>) {
+            val byId = lapsFlow.value.associateBy { it.id }.toMutableMap()
+            laps.forEach { byId[it.id] = it }
+            lapsFlow.value = byId.values.toList()
+        }
+
         override suspend fun getLatestUnfinishedSession(): StopwatchSession? =
             sessionsFlow.value.values
                 .filter { it.status != StopwatchSessionStatus.COMPLETED }
@@ -141,16 +167,6 @@ class StopwatchTest {
         fun allLaps(): List<StopwatchLap> = lapsFlow.value.toList()
     }
 
-    private class InMemoryTargetStore : MilestoneTargetStore {
-        private val targets = mutableMapOf<StopwatchActivityType, Long>()
-        override fun getTargetMillis(activityType: StopwatchActivityType): Long =
-            targets[activityType] ?: 0L
-
-        override fun setTargetMillis(activityType: StopwatchActivityType, targetMillis: Long) {
-            targets[activityType] = targetMillis.coerceAtLeast(0L)
-        }
-    }
-
     @Test
     fun startPauseResumeAndMultipleLaps_calculateAccurateDurationsAndSplits() = runTest {
         var elapsed = 10_000L
@@ -161,7 +177,7 @@ class StopwatchTest {
             wallClockProvider = { wall },
             bootCountProvider = { 5 }
         )
-        val repo = StopwatchRepository(dao, engine, InMemoryTargetStore())
+        val repo = StopwatchRepository(dao, engine)
 
         // Start Plank
         repo.start(StopwatchActivityType.PLANK)
@@ -221,7 +237,7 @@ class StopwatchTest {
         var wall = 1_765_000_000_000L
         val dao = FakeStopwatchDao()
         val engine = StopwatchEngine({ elapsed }, { wall }, { 1 })
-        val repo = StopwatchRepository(dao, engine, InMemoryTargetStore())
+        val repo = StopwatchRepository(dao, engine)
 
         // Start and immediately pause with 0ms -> archiveAndReset rejects empty session
         repo.start(StopwatchActivityType.MEDITATION)
@@ -252,7 +268,7 @@ class StopwatchTest {
         val engine = StopwatchEngine({ elapsed }, { wall }, { bootCount })
 
         // Session running in process 1
-        val repo1 = StopwatchRepository(dao, engine, InMemoryTargetStore())
+        val repo1 = StopwatchRepository(dao, engine)
         repo1.start(StopwatchActivityType.PLANK)
         elapsed += 15_000L
         wall += 15_000L
@@ -265,7 +281,7 @@ class StopwatchTest {
         // Case 1: App killed by OS without reboot; 10s later user reopens app (elapsed=80_000)
         elapsed += 10_000L
         wall += 10_000L
-        val repo2 = StopwatchRepository(dao, engine, InMemoryTargetStore())
+        val repo2 = StopwatchRepository(dao, engine)
         val noRebootSnapshot = repo2.ensureRestored()
         assertFalse(noRebootSnapshot.recoveredFromReboot)
         assertTrue(noRebootSnapshot.activeState!!.isRunning)
@@ -275,7 +291,7 @@ class StopwatchTest {
         elapsed = 1_200L
         bootCount = 11
         wall += 3_600_000L // 1 hour offline
-        val repo3 = StopwatchRepository(dao, engine, InMemoryTargetStore())
+        val repo3 = StopwatchRepository(dao, engine)
         val rebootSnapshot = repo3.ensureRestored()
         assertTrue(rebootSnapshot.recoveredFromReboot)
         assertNotNull(rebootSnapshot.activeState)
@@ -291,7 +307,7 @@ class StopwatchTest {
         var wall = 1_765_000_000_000L
         val dao = FakeStopwatchDao()
         val engine = StopwatchEngine({ elapsed }, { wall }, { 1 })
-        val repo = StopwatchRepository(dao, engine, InMemoryTargetStore())
+        val repo = StopwatchRepository(dao, engine)
         val vm = StopwatchViewModel(repo)
         val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.uiState.collect {}
@@ -335,7 +351,7 @@ class StopwatchTest {
     }
 
     @Test
-    fun istFormatting_historyFilters_dashboardSummaries_andMilestones() = runTest {
+    fun istFormatting_historyFilters_andDashboardSummaries() = runTest {
         val ist = ZoneId.of("Asia/Kolkata")
         // Reference "now": 11 Dec 2026 22:22 IST (Friday)
         val nowIst = ZonedDateTime.of(2026, 12, 11, 22, 22, 0, 0, ist)
@@ -347,8 +363,7 @@ class StopwatchTest {
 
         val dao = FakeStopwatchDao()
         val engine = StopwatchEngine({ 0L }, { nowUtc }, { 1 })
-        val targetStore = InMemoryTargetStore()
-        val repo = StopwatchRepository(dao, engine, targetStore)
+        val repo = StopwatchRepository(dao, engine)
 
         // Previous month session (Nov 2026) - Plank 60s
         val novUtc = ZonedDateTime.of(2026, 11, 20, 8, 0, 0, 0, ist).toInstant().toEpochMilli()
@@ -396,26 +411,6 @@ class StopwatchTest {
         assertEquals(300_000L, medSummary.allTimeMillis)
         assertEquals(300_000L, medSummary.currentMonthMillis)
 
-        // Milestones: initially unset (no arbitrary goal)
-        val initialPlankMilestone = repo.plankMilestoneProgress.first()
-        assertFalse(initialPlankMilestone.hasTarget)
-        assertFalse(initialPlankMilestone.isCompleted)
-        assertEquals(0f, initialPlankMilestone.progressFraction, 0.0001f)
-
-        // Configure independent targets
-        repo.setMilestoneTarget(StopwatchActivityType.PLANK, 300_000L) // 150s / 300s = 0.5
-        repo.setMilestoneTarget(StopwatchActivityType.MEDITATION, 240_000L) // 300s / 240s -> completed!
-
-        val updatedPlank = repo.plankMilestoneProgress.first()
-        assertTrue(updatedPlank.hasTarget)
-        assertFalse(updatedPlank.isCompleted)
-        assertEquals(0.5f, updatedPlank.progressFraction, 0.0001f)
-
-        val updatedMeditation = repo.meditationMilestoneProgress.first()
-        assertTrue(updatedMeditation.hasTarget)
-        assertTrue(updatedMeditation.isCompleted)
-        assertEquals(1.0f, updatedMeditation.progressFraction, 0.0001f)
-
         // History ViewModel filtering & stats
         val historyVm = StopwatchHistoryViewModel(repo) { nowUtc }
         val historyCollectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -444,5 +439,100 @@ class StopwatchTest {
         advanceUntilIdle()
         assertEquals(2, historyVm.uiState.value.sessions.size)
         historyCollectJob.cancel()
+    }
+
+    @Test
+    fun stopwatchViewModel_tracksCurrentLapAndKeepScreenOnPreference() = runTest {
+        var elapsed = 5_000L
+        var wall = 1_765_000_000_000L
+        var persistedKeepScreenOn = true
+        val dao = FakeStopwatchDao()
+        val engine = StopwatchEngine({ elapsed }, { wall }, { 1 })
+        val repo = StopwatchRepository(dao, engine)
+        val vm = StopwatchViewModel(
+            repository = repo,
+            initialKeepScreenOn = persistedKeepScreenOn,
+            onKeepScreenOnChanged = { persistedKeepScreenOn = it }
+        )
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        runCurrent()
+
+        assertTrue(vm.uiState.value.keepScreenOn)
+        vm.toggleKeepScreenOn()
+        runCurrent()
+        assertFalse(vm.uiState.value.keepScreenOn)
+        assertFalse(persistedKeepScreenOn)
+
+        // With 0 laps, currentLapElapsedMillis is 0
+        vm.onStartClick()
+        runCurrent()
+        elapsed += 10_000L
+        runCurrent()
+        assertEquals(0L, vm.uiState.value.currentLapElapsedMillis)
+
+        // Record lap 1 at 10s, advance +4.5s, pause -> current lap must be 4.5s
+        vm.onLapClick()
+        runCurrent()
+        elapsed += 4_500L
+        vm.onPauseClick()
+        runCurrent()
+        assertEquals(14_500L, vm.uiState.value.elapsedMillis)
+        assertEquals(4_500L, vm.uiState.value.currentLapElapsedMillis)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun exportAndImportHelpers_preserveCompletedSessionsAndLapsSafely() = runTest {
+        val dao = FakeStopwatchDao()
+        val engine = StopwatchEngine({ 0L }, { 1_765_000_000_000L }, { 1 })
+        val repo = StopwatchRepository(dao, engine)
+
+        val validSession = StopwatchSession(
+            id = "exp-1",
+            activityType = StopwatchActivityType.PLANK,
+            startedAt = 1_765_000_000_000L,
+            endedAt = 1_765_000_045_000L,
+            durationMillis = 45_000L,
+            status = StopwatchSessionStatus.COMPLETED
+        )
+        val zeroDurationSession = StopwatchSession(
+            id = "exp-empty",
+            activityType = StopwatchActivityType.MEDITATION,
+            startedAt = 1_765_000_000_000L,
+            endedAt = 1_765_000_000_000L,
+            durationMillis = 0L,
+            status = StopwatchSessionStatus.COMPLETED
+        )
+        val validLap = StopwatchLap(
+            id = "lap-exp-1",
+            sessionId = "exp-1",
+            lapNumber = 1,
+            splitMillis = 20_000L,
+            totalElapsedMillis = 20_000L,
+            recordedAt = 1_765_000_020_000L
+        )
+        val orphanLap = StopwatchLap(
+            id = "lap-orphan",
+            sessionId = "exp-empty",
+            lapNumber = 1,
+            splitMillis = 5_000L,
+            totalElapsedMillis = 5_000L,
+            recordedAt = 1_765_000_005_000L
+        )
+
+        repo.importCompletedSessions(
+            sessions = listOf(validSession, zeroDurationSession),
+            laps = listOf(validLap, orphanLap)
+        )
+
+        val exportedSessions = repo.getCompletedSessionsSync()
+        val exportedLaps = repo.getCompletedSessionLapsSync()
+
+        assertEquals(1, exportedSessions.size)
+        assertEquals("exp-1", exportedSessions.first().id)
+        assertEquals(1, exportedLaps.size)
+        assertEquals("lap-exp-1", exportedLaps.first().id)
     }
 }

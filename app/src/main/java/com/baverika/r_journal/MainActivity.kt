@@ -38,7 +38,6 @@ import com.baverika.r_journal.repository.EventRepository
 import com.baverika.r_journal.repository.JournalRepository
 import com.baverika.r_journal.repository.PasswordRepository
 import com.baverika.r_journal.repository.QuickNoteRepository
-import com.baverika.r_journal.repository.SettingsMilestoneTargetStore
 import com.baverika.r_journal.repository.SettingsRepository
 import com.baverika.r_journal.repository.StopwatchRepository
 import com.baverika.r_journal.stopwatch.StopwatchEngine
@@ -173,8 +172,7 @@ class MainActivity : FragmentActivity() {
         )
         val localStopwatchRepo = StopwatchRepository(
             dao = db.stopwatchDao(),
-            engine = stopwatchEngine,
-            targetStore = SettingsMilestoneTargetStore(settingsRepo)
+            engine = stopwatchEngine
         )
         stopwatchRepo = localStopwatchRepo
         lifecycleScope.launch(Dispatchers.IO) {
@@ -709,7 +707,7 @@ fun MainApp(
                     // Stopwatch
                     composable("stopwatch") {
                         val stopwatchViewModel: StopwatchViewModel = viewModel(
-                            factory = StopwatchViewModelFactory(stopwatchRepo)
+                            factory = StopwatchViewModelFactory(stopwatchRepo, settingsRepo)
                         )
                         StopwatchScreen(
                             viewModel = stopwatchViewModel,
@@ -761,6 +759,7 @@ fun MainApp(
                             passwordRepo = passwordRepo,
                             trackerRepo = trackerRepo,
                             challengeRepo = challengeRepo,
+                            stopwatchRepo = stopwatchRepo,
                             context = context
                         )
                     }
@@ -776,7 +775,8 @@ fun MainApp(
                             eventRepo = eventRepo,
                             passwordRepo = passwordRepo,
                             trackerRepo = trackerRepo,
-                            challengeRepo = challengeRepo
+                            challengeRepo = challengeRepo,
+                            stopwatchRepo = stopwatchRepo
                         )
                     }
 

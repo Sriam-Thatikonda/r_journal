@@ -59,6 +59,7 @@ object ImportUtils {
         passwordRepo: PasswordRepository,
         trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
         challengeRepo: com.baverika.r_journal.repository.ChallengeRepository,
+        stopwatchRepo: com.baverika.r_journal.repository.StopwatchRepository? = null,
         coroutineScope: CoroutineScope,
         vaultPassphrase: String? = null,
         onResult: (Boolean, String) -> Unit
@@ -79,6 +80,7 @@ object ImportUtils {
                         passwordRepo,
                         trackerRepo,
                         challengeRepo,
+                        stopwatchRepo,
                         vaultPassphrase,
                         onResult
                     )
@@ -103,6 +105,7 @@ object ImportUtils {
         passwordRepo: PasswordRepository,
         trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
         challengeRepo: com.baverika.r_journal.repository.ChallengeRepository,
+        stopwatchRepo: com.baverika.r_journal.repository.StopwatchRepository? = null,
         vaultPassphrase: String?,
         onResult: (Boolean, String) -> Unit
     ) {
@@ -118,6 +121,7 @@ object ImportUtils {
             var passwordCount = 0
             var countersCount = 0
             var challengeCount = 0
+            var stopwatchCount = 0
 
             // Temporary storage for image files
             val tempImagesDir = File(context.cacheDir, "import_temp_images").apply { mkdirs() }
@@ -390,14 +394,41 @@ object ImportUtils {
                 } catch (e: Exception) { e.printStackTrace() }
             }
 
+            // 14. Stopwatch Sessions & Laps (FK-safe transactional import)
+            if (stopwatchRepo != null) {
+                val sessionsJson = jsonPayloads.entries.firstOrNull { it.key.endsWith("stopwatch_sessions.json") }?.value
+                val lapsJson = jsonPayloads.entries.firstOrNull { it.key.endsWith("stopwatch_laps.json") }?.value
+                if (sessionsJson != null) {
+                    try {
+                        val sessions = gson.fromJson(
+                            sessionsJson,
+                            Array<com.baverika.r_journal.data.local.entity.StopwatchSession>::class.java
+                        ).toList()
+                        val laps = if (lapsJson != null) {
+                            gson.fromJson(
+                                lapsJson,
+                                Array<com.baverika.r_journal.data.local.entity.StopwatchLap>::class.java
+                            ).toList()
+                        } else {
+                            emptyList()
+                        }
+                        stopwatchRepo.importCompletedSessions(sessions, laps)
+                        stopwatchCount = sessions.count { it.durationMillis > 0L }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+
             // Clean up temp files
             tempImagesDir.deleteRecursively()
 
             val mineMsg = if (mineCount > 0) ", $mineCount mine messages" else ""
+            val stopwatchMsg = if (stopwatchCount > 0) ", $stopwatchCount stopwatch sessions" else ""
             val vaultNote = if (vaultImportError != null) "\n\nNote: $vaultImportError" else ""
             onResult(
                 true,
-                "Imported: $journalCount journals$mineMsg, $quickNoteCount notes, $taskCount tasks, $habitCount habits, $quoteCount quotes, $trackerCount life trackers, $countersCount trackers, $challengeCount challenges, $eventCount events, $passwordCount passwords$vaultNote"
+                "Imported: $journalCount journals$mineMsg, $quickNoteCount notes, $taskCount tasks, $habitCount habits, $quoteCount quotes, $trackerCount life trackers, $countersCount trackers, $challengeCount challenges$stopwatchMsg, $eventCount events, $passwordCount passwords$vaultNote"
             )
         } catch (e: Exception) {
             e.printStackTrace()

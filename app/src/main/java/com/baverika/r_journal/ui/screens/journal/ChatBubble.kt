@@ -2,6 +2,7 @@ package com.baverika.r_journal.ui.screens.journal
 
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -15,12 +16,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +39,7 @@ import com.baverika.r_journal.data.local.entity.ChatMessage
 import com.baverika.r_journal.ui.components.VoiceNotePlayer
 import com.baverika.r_journal.ui.theme.JetBrainsMonoFamily
 import com.baverika.r_journal.ui.theme.LocalDesignTokens
+import com.baverika.r_journal.ui.theme.MotionSpec
 import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -49,12 +56,25 @@ fun ChatBubble(
     isAddedLater: Boolean = false,
     navController: NavController,
     onLongClick: (() -> Unit)? = null,
+    onLongClickWithCoordinates: ((LayoutCoordinates?) -> Unit)? = null,
     repliedMessage: ChatMessage? = null,
     onQuoteClick: (() -> Unit)? = null,
-    isHighlighted: Boolean = false
+    isHighlighted: Boolean = false,
+    isMenuFocused: Boolean = false
 ) {
     val isUser = message.role == "user"
     val tokens = LocalDesignTokens.current
+    var bubbleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val focusScale by animateFloatAsState(
+        targetValue = if (isMenuFocused) 1.02f else 1f,
+        animationSpec = MotionSpec.tactileSpring(),
+        label = "bubbleMenuScale"
+    )
+    val effectiveLongClick: (() -> Unit)? = when {
+        onLongClickWithCoordinates != null -> { { onLongClickWithCoordinates(bubbleCoordinates) } }
+        onLongClick != null -> onLongClick
+        else -> null
+    }
 
     val timestamp = remember(message.timestamp) {
         LocalDateTime
@@ -88,11 +108,11 @@ fun ChatBubble(
     }
 
     val bubbleBorder = BorderStroke(
-        width = 0.85.dp,
-        color = if (isUser) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-        } else {
-            tokens.borderSubtle
+        width = if (isMenuFocused) 1.4.dp else 0.85.dp,
+        color = when {
+            isMenuFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+            isUser -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            else -> tokens.borderSubtle
         }
     )
 
@@ -134,14 +154,20 @@ fun ChatBubble(
                 color = bubbleContainerColor,
                 border = bubbleBorder,
                 tonalElevation = if (isUser) 1.dp else 0.dp,
+                shadowElevation = if (isMenuFocused) 10.dp else 0.dp,
                 modifier = Modifier
                     .widthIn(min = 84.dp, max = 300.dp)
+                    .graphicsLayer {
+                        scaleX = focusScale
+                        scaleY = focusScale
+                    }
+                    .onGloballyPositioned { bubbleCoordinates = it }
                     .clip(bubbleShape)
                     .then(
-                        if (onLongClick != null) {
+                        if (effectiveLongClick != null) {
                             Modifier.combinedClickable(
                                 onClick = {},
-                                onLongClick = onLongClick
+                                onLongClick = effectiveLongClick
                             )
                         } else {
                             Modifier
@@ -215,7 +241,7 @@ fun ChatBubble(
                                         val encodedPath = Uri.encode(imagePath)
                                         navController.navigate("image_viewer/$encodedPath")
                                     },
-                                    onLongClick = onLongClick
+                                    onLongClick = effectiveLongClick
                                 )
                         ) {
                             AsyncImage(

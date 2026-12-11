@@ -705,7 +705,8 @@ fun PremiumSpeedDialSheet(
                 Triple("New Task", Icons.Default.CheckCircle, "add_task"),
                 Triple("New Tracker", Icons.Default.BarChart, "add_tracker"),
                 Triple("Log Craving", Icons.Default.FitnessCenter, "add_craving"),
-                Triple("New Habit", Icons.Default.Add, "add_habit")
+                Triple("New Habit", Icons.Default.Add, "add_habit"),
+                Triple("Stopwatch", Icons.Default.Timer, "stopwatch")
             )
 
             speedDialItems.forEach { (label, icon, route) ->

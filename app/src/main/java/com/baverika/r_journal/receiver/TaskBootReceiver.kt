@@ -25,14 +25,12 @@ class TaskBootReceiver : BroadcastReceiver() {
                     }
                     val db = JournalDatabase.getDatabase(context)
                     try {
-                        val settingsRepo = com.baverika.r_journal.repository.SettingsRepository(context)
                         val stopwatchEngine = com.baverika.r_journal.stopwatch.StopwatchEngine(
                             bootCountProvider = { com.baverika.r_journal.stopwatch.StopwatchEngine.readBootCount(context) }
                         )
                         val stopwatchRepo = com.baverika.r_journal.repository.StopwatchRepository(
                             dao = db.stopwatchDao(),
-                            engine = stopwatchEngine,
-                            targetStore = com.baverika.r_journal.repository.SettingsMilestoneTargetStore(settingsRepo)
+                            engine = stopwatchEngine
                         )
                         stopwatchRepo.recoverAfterRebootIfNeeded()
                     } catch (_: Exception) {

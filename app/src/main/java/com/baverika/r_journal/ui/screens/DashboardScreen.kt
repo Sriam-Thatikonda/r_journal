@@ -26,7 +26,6 @@ import com.baverika.r_journal.repository.JournalRepository
 import com.baverika.r_journal.repository.StopwatchRepository
 import com.baverika.r_journal.repository.TaskRepository
 import com.baverika.r_journal.stopwatch.ActivityDashboardSummary
-import com.baverika.r_journal.stopwatch.ActivityMilestoneProgress
 import com.baverika.r_journal.stopwatch.StopwatchEngine
 import com.baverika.r_journal.ui.components.MilestoneCardDialog
 import com.baverika.r_journal.ui.components.PremiumSectionHeader
@@ -63,12 +62,6 @@ fun DashboardScreen(
     val meditationSummary by (stopwatchRepo?.meditationDashboardSummary
         ?: kotlinx.coroutines.flow.flowOf(ActivityDashboardSummary(StopwatchActivityType.MEDITATION, 0L, 0L)))
         .collectAsState(initial = ActivityDashboardSummary(StopwatchActivityType.MEDITATION, 0L, 0L))
-    val plankMilestone by (stopwatchRepo?.plankMilestoneProgress
-        ?: kotlinx.coroutines.flow.flowOf<ActivityMilestoneProgress?>(null))
-        .collectAsState(initial = null)
-    val meditationMilestone by (stopwatchRepo?.meditationMilestoneProgress
-        ?: kotlinx.coroutines.flow.flowOf<ActivityMilestoneProgress?>(null))
-        .collectAsState(initial = null)
 
     val milestoneStats = remember(entries, tasks) {
         MilestoneCalculator.calculateCurrentYearStats(entries, tasks)
@@ -157,11 +150,8 @@ fun DashboardScreen(
         if (showMilestoneDialog) {
             MilestoneCardDialog(
                 stats = milestoneStats,
-                plankMilestone = plankMilestone,
-                meditationMilestone = meditationMilestone,
-                onUpdateActivityTarget = if (stopwatchRepo != null) {
-                    { activity, targetMillis -> stopwatchRepo.setMilestoneTarget(activity, targetMillis) }
-                } else null,
+                plankDurationMillis = if (stopwatchRepo != null) plankSummary.allTimeMillis else null,
+                meditationDurationMillis = if (stopwatchRepo != null) meditationSummary.allTimeMillis else null,
                 onDismiss = { showMilestoneDialog = false }
             )
         }

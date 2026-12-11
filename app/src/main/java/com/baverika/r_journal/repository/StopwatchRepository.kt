@@ -8,42 +8,17 @@ import com.baverika.r_journal.data.local.entity.StopwatchSession
 import com.baverika.r_journal.data.local.entity.StopwatchSessionStatus
 import com.baverika.r_journal.data.local.entity.StopwatchSessionWithLaps
 import com.baverika.r_journal.stopwatch.ActivityDashboardSummary
-import com.baverika.r_journal.stopwatch.ActivityMilestoneProgress
 import com.baverika.r_journal.stopwatch.StopwatchEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
-
-interface MilestoneTargetStore {
-    fun getTargetMillis(activityType: StopwatchActivityType): Long
-    fun setTargetMillis(activityType: StopwatchActivityType, targetMillis: Long)
-}
-
-class SettingsMilestoneTargetStore(
-    private val settingsRepo: SettingsRepository
-) : MilestoneTargetStore {
-    override fun getTargetMillis(activityType: StopwatchActivityType): Long {
-        return when (activityType) {
-            StopwatchActivityType.PLANK -> settingsRepo.plankMilestoneTargetMillis
-            StopwatchActivityType.MEDITATION -> settingsRepo.meditationMilestoneTargetMillis
-        }
-    }
-
-    override fun setTargetMillis(activityType: StopwatchActivityType, targetMillis: Long) {
-        when (activityType) {
-            StopwatchActivityType.PLANK -> settingsRepo.plankMilestoneTargetMillis = targetMillis
-            StopwatchActivityType.MEDITATION -> settingsRepo.meditationMilestoneTargetMillis = targetMillis
-        }
-    }
-}
 
 data class RestoredStopwatchSnapshot(
     val activeState: StopwatchActiveState?,
@@ -52,8 +27,7 @@ data class RestoredStopwatchSnapshot(
 
 class StopwatchRepository(
     private val dao: StopwatchDao,
-    private val engine: StopwatchEngine,
-    private val targetStore: MilestoneTargetStore
+    private val engine: StopwatchEngine
 ) {
     private val stateMutex = Mutex()
 
@@ -62,12 +36,6 @@ class StopwatchRepository(
 
     private val _rebootRecoveredNotice = MutableStateFlow(false)
     val rebootRecoveredNotice: StateFlow<Boolean> = _rebootRecoveredNotice.asStateFlow()
-
-    private val _plankTargetMillis = MutableStateFlow(targetStore.getTargetMillis(StopwatchActivityType.PLANK))
-    val plankTargetMillis: StateFlow<Long> = _plankTargetMillis.asStateFlow()
-
-    private val _meditationTargetMillis = MutableStateFlow(targetStore.getTargetMillis(StopwatchActivityType.MEDITATION))
-    val meditationTargetMillis: StateFlow<Long> = _meditationTargetMillis.asStateFlow()
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val activeLaps: Flow<List<StopwatchLap>> = _activeState.flatMapLatest { state ->
@@ -82,20 +50,6 @@ class StopwatchRepository(
 
     val meditationDashboardSummary: Flow<ActivityDashboardSummary> = completedSessions.map { sessions ->
         StopwatchEngine.computeDashboardSummary(sessions, StopwatchActivityType.MEDITATION, engine.nowWallClock())
-    }
-
-    val plankMilestoneProgress: Flow<ActivityMilestoneProgress> = combine(
-        completedSessions,
-        _plankTargetMillis
-    ) { sessions, target ->
-        StopwatchEngine.computeMilestoneProgress(sessions, StopwatchActivityType.PLANK, target)
-    }
-
-    val meditationMilestoneProgress: Flow<ActivityMilestoneProgress> = combine(
-        completedSessions,
-        _meditationTargetMillis
-    ) { sessions, target ->
-        StopwatchEngine.computeMilestoneProgress(sessions, StopwatchActivityType.MEDITATION, target)
     }
 
     fun observeSessionWithLaps(sessionId: String): Flow<StopwatchSessionWithLaps?> =
@@ -310,13 +264,26 @@ class StopwatchRepository(
         dao.deleteSessionById(sessionId)
     }
 
-    fun setMilestoneTarget(activityType: StopwatchActivityType, targetMillis: Long) {
-        val sanitized = targetMillis.coerceAtLeast(0L)
-        targetStore.setTargetMillis(activityType, sanitized)
-        when (activityType) {
-            StopwatchActivityType.PLANK -> _plankTargetMillis.value = sanitized
-            StopwatchActivityType.MEDITATION -> _meditationTargetMillis.value = sanitized
-        }
+    suspend fun getCompletedSessionsSync(): List<StopwatchSession> {
+        return dao.getCompletedSessionsSync()
+    }
+
+    suspend fun getCompletedSessionLapsSync(): List<StopwatchLap> {
+        return dao.getCompletedSessionLapsSync()
+    }
+
+    suspend fun importCompletedSessions(
+        sessions: List<StopwatchSession>,
+        laps: List<StopwatchLap>
+    ) {
+        val validSessions = sessions
+            .filter { it.durationMillis > 0L }
+            .map { it.copy(status = StopwatchSessionStatus.COMPLETED) }
+        if (validSessions.isEmpty()) return
+
+        val validSessionIds = validSessions.map { it.id }.toSet()
+        val validLaps = laps.filter { it.sessionId in validSessionIds }
+        dao.importCompletedSessionsWithLaps(validSessions, validLaps)
     }
 
     fun dismissRebootRecoveredNotice() {
