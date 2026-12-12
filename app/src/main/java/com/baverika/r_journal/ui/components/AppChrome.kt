@@ -893,8 +893,8 @@ fun PremiumDrawerContent(
         PremiumDrawerItem(
             icon = Icons.Filled.VpnKey,
             label = "Password Vault",
-            isSelected = currentRoute == "password_generator",
-            onClick = { onScreenSelected("password_generator") }
+            isSelected = currentRoute == "password_vault",
+            onClick = { onScreenSelected("password_vault") }
         )
         PremiumDrawerItem(
             icon = Icons.Filled.FolderSpecial,

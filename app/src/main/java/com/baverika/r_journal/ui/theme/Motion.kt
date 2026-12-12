@@ -98,7 +98,7 @@ object RouteTransitions {
         "events",
         "life_trackers",
         "quotes",
-        "password_generator",
+        "password_vault",
         "chat_input/mine",
         "settings",
         "export",
@@ -114,7 +114,8 @@ object RouteTransitions {
         "add_tracker",
         "edit_tracker",
         "add_craving",
-        "create_challenge"
+        "create_challenge",
+        "password_generator"
     )
 
     fun classify(route: String?): RouteMotionType {

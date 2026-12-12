@@ -125,7 +125,13 @@ class StopwatchViewModel(
     }
 
     fun selectActivity(activityType: StopwatchActivityType) {
-        if (repository.activeState.value != null) return
+        val active = repository.activeState.value
+        if (active != null) {
+            if (active.activityType != activityType) {
+                _events.tryEmit("Reset stopwatch to switch activity")
+            }
+            return
+        }
         _idleActivity.value = activityType
     }
 
@@ -181,6 +187,10 @@ class StopwatchViewModel(
         val next = !_keepScreenOn.value
         _keepScreenOn.value = next
         onKeepScreenOnChanged(next)
+        _events.tryEmit(
+            if (next) "Screen will stay awake while running"
+            else "Screen auto-sleep restored"
+        )
     }
 
     override fun onCleared() {

@@ -23,27 +23,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.BrightnessLow
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flag
@@ -53,16 +53,15 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -126,7 +125,6 @@ fun StopwatchScreen(
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var showActivityMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { message ->
@@ -185,30 +183,60 @@ fun StopwatchScreen(
                         )
                     },
                     actions = {
-                        IconToggleButton(
-                            checked = uiState.keepScreenOn,
-                            onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleKeepScreenOn()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (uiState.keepScreenOn) {
-                                    Icons.Default.BrightnessHigh
-                                } else {
-                                    Icons.Default.BrightnessLow
-                                },
-                                contentDescription = if (uiState.keepScreenOn) {
-                                    "Keep screen awake while running: On"
-                                } else {
-                                    "Keep screen awake while running: Off"
-                                },
-                                tint = if (uiState.keepScreenOn) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        Surface(
+                            shape = CircleShape,
+                            color = if (uiState.keepScreenOn) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            } else {
+                                tokens.cardContainer
+                            },
+                            border = if (uiState.keepScreenOn) {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                            } else {
+                                tokens.strokeSubtle
+                            },
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleKeepScreenOn()
                                 }
-                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.keepScreenOn) {
+                                        Icons.Default.Visibility
+                                    } else {
+                                        Icons.Default.VisibilityOff
+                                    },
+                                    contentDescription = if (uiState.keepScreenOn) {
+                                        "Keep screen awake while running: On"
+                                    } else {
+                                        "Keep screen awake while running: Off"
+                                    },
+                                    tint = if (uiState.keepScreenOn) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                    },
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Awake",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (uiState.keepScreenOn) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (uiState.keepScreenOn) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                    }
+                                )
+                            }
                         }
                         IconButton(onClick = onOpenHistory) {
                             Icon(
@@ -235,16 +263,13 @@ fun StopwatchScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Activity Selector Pill
-                ActivitySelectorPill(
+                // 1-Tap Animated Activity Segmented Pill
+                ActivitySegmentedToggle(
                     selectedActivity = uiState.selectedActivity,
                     isLocked = uiState.isActivityLocked,
-                    expanded = showActivityMenu,
-                    onOpenMenu = { showActivityMenu = true },
-                    onDismissMenu = { showActivityMenu = false },
                     onSelectActivity = { activity ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.selectActivity(activity)
-                        showActivityMenu = false
                     }
                 )
 
@@ -420,92 +445,104 @@ fun StopwatchScreen(
 }
 
 @Composable
-private fun ActivitySelectorPill(
+private fun ActivitySegmentedToggle(
     selectedActivity: StopwatchActivityType,
     isLocked: Boolean,
-    expanded: Boolean,
-    onOpenMenu: () -> Unit,
-    onDismissMenu: () -> Unit,
     onSelectActivity: (StopwatchActivityType) -> Unit
 ) {
     val tokens = LocalDesignTokens.current
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = if (isLocked) tokens.cardContainer else tokens.cardElevated,
-            border = if (isLocked) tokens.strokeSubtle else tokens.strokeDefault,
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(enabled = !isLocked) { onOpenMenu() }
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = activityIcon(selectedActivity),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = selectedActivity.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (isLocked) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "Activity locked during active session",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.size(14.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = "Select activity",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
+    val activities = StopwatchActivityType.entries
+    val selectedIndex = activities.indexOf(selectedActivity).coerceAtLeast(0)
 
-        DropdownMenu(
-            expanded = expanded && !isLocked,
-            onDismissRequest = onDismissMenu
+    Surface(
+        shape = CircleShape,
+        color = tokens.cardContainer,
+        border = if (isLocked) tokens.strokeSubtle else tokens.strokeDefault,
+        modifier = Modifier
+            .widthIn(max = 310.dp)
+            .fillMaxWidth()
+            .height(46.dp)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
         ) {
-            StopwatchActivityType.entries.forEach { activity ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = activity.displayName,
-                            fontWeight = if (activity == selectedActivity) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    leadingIcon = {
+            val segmentWidth = maxWidth / activities.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = segmentWidth * selectedIndex,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                label = "activitySegmentSlide"
+            )
+            val indicatorColor by animateColorAsState(
+                targetValue = if (isLocked) tokens.cardElevated else MaterialTheme.colorScheme.primary,
+                animationSpec = tween(220),
+                label = "activityIndicatorColor"
+            )
+
+            // Sliding active pill
+            Surface(
+                shape = CircleShape,
+                color = indicatorColor,
+                border = if (isLocked) tokens.strokeSubtle else null,
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+            ) {}
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                activities.forEach { activity ->
+                    val isSelected = activity == selectedActivity
+                    val contentColor by animateColorAsState(
+                        targetValue = when {
+                            isSelected && isLocked -> MaterialTheme.colorScheme.onSurface
+                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                            isLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(200),
+                        label = "segmentContent_${activity.name}"
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onSelectActivity(activity) }
+                            ),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
                             imageVector = activityIcon(activity),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = contentColor,
+                            modifier = Modifier.size(16.dp)
                         )
-                    },
-                    trailingIcon = if (activity == selectedActivity) {
-                        {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = activity.displayName,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1
+                        )
+                        if (isSelected && isLocked) {
+                            Spacer(modifier = Modifier.width(5.dp))
                             Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.primary
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Locked while session is active",
+                                tint = contentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(12.dp)
                             )
                         }
-                    } else null,
-                    onClick = { onSelectActivity(activity) }
-                )
+                    }
+                }
             }
         }
     }

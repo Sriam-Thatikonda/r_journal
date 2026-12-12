@@ -5,6 +5,7 @@ package com.baverika.r_journal
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.fragment.app.FragmentActivity
@@ -81,8 +83,33 @@ class MainActivity : FragmentActivity() {
 
     private var isLocked by mutableStateOf(true)
     private var lockErrorMessage by mutableStateOf<String?>(null)
+    private var backgroundedAtElapsedMs: Long? = null
+    private var isAuthenticating = false
+    private var pendingExternalRoute by mutableStateOf<String?>(null)
     private lateinit var settingsRepo: SettingsRepository
     private var stopwatchRepo: StopwatchRepository? = null
+
+    private fun triggerBiometricPrompt() {
+        if (isAuthenticating) return
+        if (!com.baverika.r_journal.utils.BiometricHelper.isBiometricAvailable(this)) {
+            lockErrorMessage = "Enable a screen lock or biometric in Android Settings to unlock."
+            return
+        }
+        isAuthenticating = true
+        lockErrorMessage = null
+        com.baverika.r_journal.utils.BiometricHelper.authenticate(
+            activity = this,
+            onSuccess = {
+                isAuthenticating = false
+                isLocked = false
+                lockErrorMessage = null
+            },
+            onError = {
+                isAuthenticating = false
+                /* Keep locked; user can tap Unlock */
+            }
+        )
+    }
 
     companion object {
         fun updateSecureWindowFlag(activity: android.app.Activity?, enabled: Boolean) {
@@ -101,16 +128,22 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         updateSecureWindowFlag(this, settingsRepo.isBiometricEnabled)
-        if (isLocked && settingsRepo.isBiometricEnabled && com.baverika.r_journal.utils.BiometricHelper.isBiometricAvailable(this)) {
-            lockErrorMessage = null
-            com.baverika.r_journal.utils.BiometricHelper.authenticate(
-                activity = this,
-                onSuccess = {
-                    isLocked = false
-                    lockErrorMessage = null
-                },
-                onError = { /* Keep locked; user can tap Unlock */ }
+        val elapsedNow = SystemClock.elapsedRealtime()
+        if (
+            !isLocked &&
+            com.baverika.r_journal.utils.AppLockPolicy.shouldLockOnResume(
+                isBiometricEnabled = settingsRepo.isBiometricEnabled,
+                timeout = settingsRepo.appLockTimeout,
+                backgroundedAtElapsedMs = backgroundedAtElapsedMs,
+                nowElapsedMs = elapsedNow
             )
+        ) {
+            isLocked = true
+        }
+        backgroundedAtElapsedMs = null
+
+        if (isLocked && settingsRepo.isBiometricEnabled && com.baverika.r_journal.utils.BiometricHelper.isBiometricAvailable(this)) {
+            triggerBiometricPrompt()
         }
     }
 
@@ -121,18 +154,39 @@ class MainActivity : FragmentActivity() {
                 repo.checkpointIfRunning()
             }
         }
+        val awaitingExternal = com.baverika.r_journal.utils.ExternalLauncherGuard.consumeIfAwaiting()
+        val timeout = settingsRepo.appLockTimeout
         if (
-            !isChangingConfigurations &&
-            settingsRepo.isBiometricEnabled &&
-            !com.baverika.r_journal.utils.ExternalLauncherGuard.consumeIfAwaiting()
+            com.baverika.r_journal.utils.AppLockPolicy.shouldLockOnStop(
+                isBiometricEnabled = settingsRepo.isBiometricEnabled,
+                isChangingConfigurations = isChangingConfigurations,
+                awaitingExternalLauncher = awaitingExternal,
+                timeout = timeout
+            )
         ) {
             isLocked = true
+            backgroundedAtElapsedMs = null
+        } else if (
+            com.baverika.r_journal.utils.AppLockPolicy.shouldRecordBackgroundTime(
+                isBiometricEnabled = settingsRepo.isBiometricEnabled,
+                isChangingConfigurations = isChangingConfigurations,
+                awaitingExternalLauncher = awaitingExternal,
+                isAlreadyLocked = isLocked,
+                timeout = timeout
+            )
+        ) {
+            if (backgroundedAtElapsedMs == null) {
+                backgroundedAtElapsedMs = SystemClock.elapsedRealtime()
+            }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra("navigate_to")?.takeIf { it.isNotBlank() }?.let { route ->
+            pendingExternalRoute = route
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -221,48 +275,60 @@ class MainActivity : FragmentActivity() {
             var currentFontStyle by remember { mutableStateOf(settingsRepo.appFontStyle) }
 
             RJournalTheme(theme = currentTheme, fontStyle = currentFontStyle) {
+                var hasUnlockedOnce by remember { mutableStateOf(!isLocked) }
+                if (!isLocked && !hasUnlockedOnce) {
+                    hasUnlockedOnce = true
+                }
 
-                if (isLocked) {
-                    PremiumLockScreen(
-                        errorMessage = lockErrorMessage,
-                        onUnlockClick = {
-                            if (com.baverika.r_journal.utils.BiometricHelper.isBiometricAvailable(this@MainActivity)) {
-                                lockErrorMessage = null
-                                com.baverika.r_journal.utils.BiometricHelper.authenticate(
-                                    activity = this@MainActivity,
-                                    onSuccess = {
-                                        isLocked = false
-                                        lockErrorMessage = null
-                                    },
-                                    onError = {}
-                                )
-                            } else {
-                                lockErrorMessage = "Enable a screen lock or biometric in Android Settings to unlock."
-                            }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (hasUnlockedOnce) {
+                        // Check if launched from widget with navigation intent
+                        val initialRoute = intent?.getStringExtra("navigate_to") ?: "archive"
+
+                        MainApp(
+                            journalRepo = journalRepo,
+                            quickNoteRepo = quickNoteRepo,
+                            eventRepo = eventRepo,
+                            passwordRepo = passwordRepo,
+                            quoteRepo = quoteRepo,
+                            widgetSettingsDataStore = widgetSettingsDataStore,
+                            taskRepo = taskRepo,
+                            lifeTrackerRepo = lifeTrackerRepo,
+                            trackerRepo = trackerRepo,
+                            cravingRepo = cravingRepo,
+                            challengeRepo = challengeRepo,
+                            stopwatchRepo = localStopwatchRepo,
+                            settingsRepo = settingsRepo,
+                            initialRoute = initialRoute,
+                            pendingRoute = pendingExternalRoute,
+                            isLocked = isLocked,
+                            onPendingRouteConsumed = { pendingExternalRoute = null },
+                            onThemeChanged = { newTheme -> currentTheme = newTheme },
+                            onFontStyleChanged = { newFontStyle -> currentFontStyle = newFontStyle }
+                        )
+                    }
+
+                    if (isLocked) {
+                        BackHandler(enabled = true) {
+                            moveTaskToBack(true)
                         }
-                    )
-                } else {
-                    // Check if launched from widget with navigation intent
-                    val initialRoute = intent?.getStringExtra("navigate_to") ?: "archive"
-
-                    MainApp(
-                        journalRepo = journalRepo,
-                        quickNoteRepo = quickNoteRepo,
-                        eventRepo = eventRepo,
-                        passwordRepo = passwordRepo,
-                        quoteRepo = quoteRepo,
-                        widgetSettingsDataStore = widgetSettingsDataStore,
-                        taskRepo = taskRepo,
-                        lifeTrackerRepo = lifeTrackerRepo,
-                        trackerRepo = trackerRepo,
-                        cravingRepo = cravingRepo,
-                        challengeRepo = challengeRepo,
-                        stopwatchRepo = localStopwatchRepo,
-                        settingsRepo = settingsRepo,
-                        initialRoute = initialRoute,
-                        onThemeChanged = { newTheme -> currentTheme = newTheme },
-                        onFontStyleChanged = { newFontStyle -> currentFontStyle = newFontStyle }
-                    )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent()
+                                        }
+                                    }
+                                }
+                        ) {
+                            PremiumLockScreen(
+                                errorMessage = lockErrorMessage,
+                                onUnlockClick = { triggerBiometricPrompt() }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -286,6 +352,9 @@ fun MainApp(
     stopwatchRepo: StopwatchRepository,
     settingsRepo: SettingsRepository = SettingsRepository(LocalContext.current),
     initialRoute: String = "archive",
+    pendingRoute: String? = null,
+    isLocked: Boolean = false,
+    onPendingRouteConsumed: () -> Unit = {},
     onThemeChanged: (AppTheme) -> Unit = {},
     onFontStyleChanged: (AppFontStyle) -> Unit = {}
 ) {
@@ -295,6 +364,16 @@ fun MainApp(
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
     val tokens = LocalDesignTokens.current
+
+    LaunchedEffect(pendingRoute, isLocked) {
+        val route = pendingRoute
+        if (!isLocked && !route.isNullOrBlank()) {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+            onPendingRouteConsumed()
+        }
+    }
 
     // ViewModel for app-wide events (Birthday Easter Egg)
     val mainViewModel: com.baverika.r_journal.ui.viewmodel.MainViewModel = viewModel(
@@ -324,7 +403,7 @@ fun MainApp(
     // Define top-level routes where the drawer should be accessible via swipe
     val topLevelRoutes = setOf(
         "archive", "chat_input/mine", "quick_notes", "search", "dashboard",
-        "calendar", "events", "export", "import", "settings", "habits", "quotes", "tasks", "life_trackers", "craving_quest", "challenges", "trackers", "password_generator"
+        "calendar", "events", "export", "import", "settings", "habits", "quotes", "tasks", "life_trackers", "craving_quest", "challenges", "trackers", "password_vault"
     )
     val isDrawerGestureEnabled = currentRoute in topLevelRoutes
 
@@ -390,7 +469,8 @@ fun MainApp(
             currentRoute == "quick_notes" -> "Quick Notes"
             currentRoute == "tasks" -> "Tasks"
             currentRoute == "habits" -> "Habit Tracker"
-            currentRoute == "password_generator" -> "Password Vault"
+            currentRoute == "password_vault" -> "Password Vault"
+            currentRoute == "password_generator" -> "Password Generator"
             currentRoute == "quotes" -> "Quotes"
             currentRoute == "calendar" -> "Calendar"
             currentRoute == "events" -> "Special Dates"
@@ -469,6 +549,11 @@ fun MainApp(
                 fabAction = { navController.navigate("add_habit") }
                 fabIcon = Icons.Filled.Add
                 fabDesc = "New Habit"
+            }
+            "password_vault" -> {
+                fabAction = { navController.navigate("password_generator") }
+                fabIcon = Icons.Filled.Add
+                fabDesc = "Generate or Add Password"
             }
             else -> {
                 fabAction = null
@@ -927,13 +1012,25 @@ fun MainApp(
                         }
                     }
 
+                    // Password Vault
+                    composable("password_vault") {
+                        val viewModel: com.baverika.r_journal.ui.viewmodel.PasswordViewModel = viewModel(
+                            factory = PasswordViewModelFactory(passwordRepo)
+                        )
+                        PasswordVaultScreen(
+                            viewModel = viewModel,
+                            onOpenGenerator = { navController.navigate("password_generator") }
+                        )
+                    }
+
                     // Password Generator
                     composable("password_generator") {
                         val viewModel: com.baverika.r_journal.ui.viewmodel.PasswordViewModel = viewModel(
                             factory = PasswordViewModelFactory(passwordRepo)
                         )
                         PasswordGeneratorScreen(
-                            viewModel = viewModel
+                            viewModel = viewModel,
+                            onSavedToVault = { navController.popBackStack() }
                         )
                     }
 

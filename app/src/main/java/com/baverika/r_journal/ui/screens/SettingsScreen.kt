@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -62,6 +63,7 @@ import com.baverika.r_journal.ui.theme.OceanPalette
 import com.baverika.r_journal.ui.theme.PlusJakartaSansFamily
 import com.baverika.r_journal.ui.theme.SpaceGlassPalette
 import com.baverika.r_journal.ui.theme.pressScale
+import com.baverika.r_journal.utils.AppLockTimeout
 import com.baverika.r_journal.utils.BiometricHelper
 import com.baverika.r_journal.utils.MilestoneCalculator
 import com.baverika.r_journal.widget.WidgetUpdateUtils
@@ -91,6 +93,8 @@ fun SettingsScreen(
     }
 
     var isBiometricEnabled by remember { mutableStateOf(settingsRepo.isBiometricEnabled) }
+    var appLockTimeout by remember { mutableStateOf(settingsRepo.appLockTimeout) }
+    var showLockTimeoutDialog by remember { mutableStateOf(false) }
     var currentTheme by remember { mutableStateOf(settingsRepo.appTheme) }
     var currentFontStyle by remember { mutableStateOf(settingsRepo.appFontStyle) }
     var birthDay by remember { mutableIntStateOf(settingsRepo.birthDay) }
@@ -361,6 +365,89 @@ fun SettingsScreen(
                 )
             }
 
+            AnimatedVisibility(visible = isBiometricEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showLockTimeoutDialog = true }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Auto-lock delay",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = "When switching away from R-Journal",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = appLockTimeout.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Change auto-lock delay",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (showLockTimeoutDialog) {
+                AlertDialog(
+                    onDismissRequest = { showLockTimeoutDialog = false },
+                    title = { Text("Auto-lock delay") },
+                    text = {
+                        Column {
+                            AppLockTimeout.entries.forEach { option ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            appLockTimeout = option
+                                            settingsRepo.appLockTimeout = option
+                                            showLockTimeoutDialog = false
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = appLockTimeout == option,
+                                        onClick = {
+                                            appLockTimeout = option
+                                            settingsRepo.appLockTimeout = option
+                                            showLockTimeoutDialog = false
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showLockTimeoutDialog = false }) {
+                            Text("Close")
+                        }
+                    }
+                )
+            }
+
             HorizontalDivider(modifier = Modifier.padding(vertical = 20.dp))
 
             // --- Notifications & Reminders Section ---
@@ -477,6 +564,89 @@ fun SettingsScreen(
                         notifEvents = it
                         settingsRepo.notifEventsEnabled = it
                         if (it) requestNotifPermissionIfNeeded()
+                    }
+                )
+            }
+
+            AnimatedVisibility(visible = isBiometricEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showLockTimeoutDialog = true }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Auto-lock delay",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = "When switching away from R-Journal",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = appLockTimeout.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Change auto-lock delay",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (showLockTimeoutDialog) {
+                AlertDialog(
+                    onDismissRequest = { showLockTimeoutDialog = false },
+                    title = { Text("Auto-lock delay") },
+                    text = {
+                        Column {
+                            AppLockTimeout.entries.forEach { option ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            appLockTimeout = option
+                                            settingsRepo.appLockTimeout = option
+                                            showLockTimeoutDialog = false
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = appLockTimeout == option,
+                                        onClick = {
+                                            appLockTimeout = option
+                                            settingsRepo.appLockTimeout = option
+                                            showLockTimeoutDialog = false
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showLockTimeoutDialog = false }) {
+                            Text("Close")
+                        }
                     }
                 )
             }
@@ -619,6 +789,89 @@ fun SettingsScreen(
                     valueRange = 0f..100f,
                     onValueChangeFinished = {
                         WidgetUpdateUtils.updateAllWidgets(context)
+                    }
+                )
+            }
+
+            AnimatedVisibility(visible = isBiometricEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showLockTimeoutDialog = true }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Auto-lock delay",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = "When switching away from R-Journal",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = appLockTimeout.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Change auto-lock delay",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (showLockTimeoutDialog) {
+                AlertDialog(
+                    onDismissRequest = { showLockTimeoutDialog = false },
+                    title = { Text("Auto-lock delay") },
+                    text = {
+                        Column {
+                            AppLockTimeout.entries.forEach { option ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            appLockTimeout = option
+                                            settingsRepo.appLockTimeout = option
+                                            showLockTimeoutDialog = false
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = appLockTimeout == option,
+                                        onClick = {
+                                            appLockTimeout = option
+                                            settingsRepo.appLockTimeout = option
+                                            showLockTimeoutDialog = false
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showLockTimeoutDialog = false }) {
+                            Text("Close")
+                        }
                     }
                 )
             }

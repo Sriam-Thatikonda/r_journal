@@ -4,12 +4,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.baverika.r_journal.ui.theme.AppFontStyle
 import com.baverika.r_journal.ui.theme.AppTheme
+import com.baverika.r_journal.utils.AppLockTimeout
 
 class SettingsRepository(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("r_journal_settings", Context.MODE_PRIVATE)
 
     companion object {
         private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
+        private const val KEY_APP_LOCK_TIMEOUT = "app_lock_timeout"
         private const val KEY_APP_THEME = "app_theme"
         private const val KEY_APP_FONT_STYLE = "app_font_style"
         private const val KEY_BIRTH_DAY = "birth_day"
@@ -119,6 +121,14 @@ class SettingsRepository(context: Context) {
         }
 
     fun hasExplicitBiometricSetting(): Boolean = prefs.contains(KEY_BIOMETRIC_ENABLED)
+
+    var appLockTimeout: AppLockTimeout
+        get() = AppLockTimeout.fromPersistedName(
+            prefs.getString(KEY_APP_LOCK_TIMEOUT, AppLockTimeout.ONE_MINUTE.name)
+        )
+        set(value) {
+            prefs.edit().putString(KEY_APP_LOCK_TIMEOUT, value.name).apply()
+        }
 
     var appTheme: AppTheme
         get() {

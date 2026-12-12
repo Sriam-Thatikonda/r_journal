@@ -309,8 +309,12 @@ class StopwatchTest {
         val engine = StopwatchEngine({ elapsed }, { wall }, { 1 })
         val repo = StopwatchRepository(dao, engine)
         val vm = StopwatchViewModel(repo)
+        val emittedEvents = mutableListOf<String>()
         val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.uiState.collect {}
+        }
+        val eventsJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { emittedEvents.add(it) }
         }
         runCurrent()
 
@@ -324,10 +328,11 @@ class StopwatchTest {
         runCurrent()
         assertEquals(StopwatchUiStatus.RUNNING, vm.uiState.value.status)
 
-        // Switch blocked while RUNNING
+        // Switch blocked while RUNNING + emits feedback hint
         vm.selectActivity(StopwatchActivityType.PLANK)
         runCurrent()
         assertEquals(StopwatchActivityType.MEDITATION, vm.uiState.value.selectedActivity)
+        assertTrue(emittedEvents.contains("Reset stopwatch to switch activity"))
 
         // Dial tap pauses while RUNNING
         elapsed += 4_000L
@@ -351,11 +356,13 @@ class StopwatchTest {
         vm.onResetClick()
         runCurrent()
         assertEquals(StopwatchUiStatus.IDLE, vm.uiState.value.status)
+        assertTrue(emittedEvents.contains("Session saved to history"))
 
         val completed = repo.completedSessions.first()
         assertEquals(1, completed.size)
         assertEquals(StopwatchActivityType.MEDITATION, completed.first().activityType)
         assertEquals(6_500L, completed.first().durationMillis)
+        eventsJob.cancel()
         collectJob.cancel()
     }
 
