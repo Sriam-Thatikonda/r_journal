@@ -16,9 +16,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +53,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -63,15 +64,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +92,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -121,7 +125,18 @@ fun StopwatchScreen(
     val tokens = LocalDesignTokens.current
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
+    val snackbarHostState = remember { SnackbarHostState() }
     var showActivityMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
 
     // Keep screen awake only when toggle is on AND stopwatch is actively running
     DisposableEffect(view, uiState.keepScreenOn, uiState.status) {
@@ -137,7 +152,7 @@ fun StopwatchScreen(
 
     val hasLaps = uiState.laps.isNotEmpty()
     val dialSize by animateDpAsState(
-        targetValue = if (hasLaps) 216.dp else 278.dp,
+        targetValue = if (hasLaps) 182.dp else 264.dp,
         animationSpec = spring(
             dampingRatio = 0.82f,
             stiffness = Spring.StiffnessMediumLow
@@ -147,6 +162,7 @@ fun StopwatchScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Column {
                 TopAppBar(
@@ -216,7 +232,7 @@ fun StopwatchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Activity Selector Pill
@@ -277,7 +293,7 @@ fun StopwatchScreen(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             StopwatchChronometerDial(
                                 dialSize = dialSize,
@@ -285,24 +301,28 @@ fun StopwatchScreen(
                                 status = uiState.status,
                                 elapsedMillis = uiState.elapsedMillis,
                                 lapCount = 0,
-                                currentLapElapsedMillis = 0L
+                                currentLapElapsedMillis = 0L,
+                                onDialTap = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.onDialTap()
+                                }
                             )
 
                             Text(
                                 text = when (uiState.status) {
-                                    StopwatchUiStatus.IDLE -> "Tap Start to begin timing your ${uiState.selectedActivity.displayName.lowercase()} session."
-                                    StopwatchUiStatus.RUNNING -> "Tap Lap to record split intervals."
-                                    StopwatchUiStatus.PAUSED -> "Resume to continue, or Reset to save to history."
+                                    StopwatchUiStatus.IDLE -> "Tap dial or Start to begin ${uiState.selectedActivity.displayName.lowercase()}."
+                                    StopwatchUiStatus.RUNNING -> "Tap dial to stop • Lap to split • Reset saves."
+                                    StopwatchUiStatus.PAUSED -> "Tap Start to resume, or Reset to save."
                                 },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 24.dp)
                             )
                         }
                     }
                 } else {
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     StopwatchChronometerDial(
                         dialSize = dialSize,
@@ -310,10 +330,14 @@ fun StopwatchScreen(
                         status = uiState.status,
                         elapsedMillis = uiState.elapsedMillis,
                         lapCount = uiState.laps.size,
-                        currentLapElapsedMillis = uiState.currentLapElapsedMillis
+                        currentLapElapsedMillis = uiState.currentLapElapsedMillis,
+                        onDialTap = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.onDialTap()
+                        }
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     // Reverse-Chronological Lap List
                     Column(
@@ -324,7 +348,7 @@ fun StopwatchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
@@ -366,14 +390,14 @@ fun StopwatchScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Material 3 Expressive Morphing Thumb Controls
+                // Google Clock-inspired Full-Width Stacked Controls
                 StopwatchMorphingControls(
                     status = uiState.status,
                     onStart = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.onStartClick()
                     },
-                    onPause = {
+                    onStop = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.onPauseClick()
                     },
@@ -386,44 +410,12 @@ fun StopwatchScreen(
                         viewModel.onLapClick()
                     },
                     onReset = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.onResetClick()
                     }
                 )
             }
         }
-    }
-
-    if (uiState.showResetConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.onDismissResetDialog() },
-            title = { Text("Reset Stopwatch?") },
-            text = {
-                Text(
-                    "Save this ${uiState.selectedActivity.displayName} session (${StopwatchEngine.formatStopwatchTime(uiState.elapsedMillis)}) to history, or discard it?"
-                )
-            },
-            confirmButton = {
-                Button(onClick = { viewModel.onConfirmSaveAndReset() }) {
-                    Text("Save & Reset")
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = { viewModel.onConfirmDiscard() },
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Text("Discard")
-                    }
-                    TextButton(onClick = { viewModel.onDismissResetDialog() }) {
-                        Text("Cancel")
-                    }
-                }
-            }
-        )
     }
 }
 
@@ -450,7 +442,7 @@ private fun ActivitySelectorPill(
                 .clickable(enabled = !isLocked) { onOpenMenu() }
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -526,7 +518,8 @@ private fun StopwatchChronometerDial(
     status: StopwatchUiStatus,
     elapsedMillis: Long,
     lapCount: Int,
-    currentLapElapsedMillis: Long
+    currentLapElapsedMillis: Long,
+    onDialTap: () -> Unit
 ) {
     val tokens = LocalDesignTokens.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -534,6 +527,7 @@ private fun StopwatchChronometerDial(
     val surfaceColor = tokens.cardContainer
     val tickInactiveColor = tokens.borderDefault
     val ringTrackColor = tokens.borderSubtle
+    val interactionSource = remember { MutableInteractionSource() }
 
     val infiniteTransition = rememberInfiniteTransition(label = "chronometerPulse")
     val pulseFactor by infiniteTransition.animateFloat(
@@ -574,7 +568,21 @@ private fun StopwatchChronometerDial(
     val sweepAngle = sweepProgress * 360f
 
     Box(
-        modifier = Modifier.size(dialSize),
+        modifier = Modifier
+            .size(dialSize)
+            .pressScale(interactionSource = interactionSource, pressedScale = 0.97f)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = when (status) {
+                    StopwatchUiStatus.IDLE -> "Start stopwatch"
+                    StopwatchUiStatus.RUNNING -> "Stop stopwatch"
+                    StopwatchUiStatus.PAUSED -> "Resume stopwatch"
+                },
+                onClick = onDialTap
+            ),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -610,7 +618,7 @@ private fun StopwatchChronometerDial(
             val tickOuter = plateRadius - 6.dp.toPx()
             for (i in 0 until 60) {
                 val isMajor = i % 5 == 0
-                val tickLength = if (isMajor) 9.dp.toPx() else 4.5.dp.toPx()
+                val tickLength = if (isMajor) 8.5.dp.toPx() else 4.dp.toPx()
                 val tickInner = tickOuter - tickLength
                 val angleRad = Math.toRadians((i * 6.0) - 90.0)
                 val cosA = cos(angleRad).toFloat()
@@ -681,7 +689,7 @@ private fun StopwatchChronometerDial(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 24.dp)
+            modifier = Modifier.padding(horizontal = 20.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -712,11 +720,11 @@ private fun StopwatchChronometerDial(
                 )
             }
 
-            Spacer(modifier = Modifier.height(if (isCompact) 6.dp else 10.dp))
+            Spacer(modifier = Modifier.height(if (isCompact) 4.dp else 10.dp))
 
             val formatted = StopwatchEngine.formatStopwatchTime(elapsedMillis)
-            val mainFontSize = if (isCompact) 25.sp else 32.sp
-            val hundredthsFontSize = if (isCompact) 18.sp else 23.sp
+            val mainFontSize = if (isCompact) 21.sp else 30.sp
+            val hundredthsFontSize = if (isCompact) 15.sp else 21.sp
             val splitParts = formatted.split(".")
             val hms = splitParts.getOrElse(0) { "00:00:00" }
             val hundredths = splitParts.getOrElse(1) { "00" }
@@ -773,7 +781,7 @@ private fun StopwatchChronometerDial(
 
             AnimatedVisibility(visible = lapCount > 0) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Surface(
                         shape = CircleShape,
                         color = tokens.highlightFill,
@@ -781,14 +789,15 @@ private fun StopwatchChronometerDial(
                     ) {
                         Text(
                             text = String.format(
-                                "Lap #%02d  +%s",
+                                "Lap #%02d +%s",
                                 lapCount + 1,
                                 StopwatchEngine.formatStopwatchTime(currentLapElapsedMillis)
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = JetBrainsMonoFamily,
+                            fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             maxLines = 1
                         )
                     }
@@ -802,115 +811,94 @@ private fun StopwatchChronometerDial(
 private fun StopwatchMorphingControls(
     status: StopwatchUiStatus,
     onStart: () -> Unit,
-    onPause: () -> Unit,
+    onStop: () -> Unit,
     onResume: () -> Unit,
     onLap: () -> Unit,
     onReset: () -> Unit
 ) {
     val tokens = LocalDesignTokens.current
     val primaryCorner by animateDpAsState(
-        targetValue = if (status == StopwatchUiStatus.RUNNING) 22.dp else 36.dp,
+        targetValue = if (status == StopwatchUiStatus.RUNNING) 24.dp else 52.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
         label = "primaryButtonMorph"
     )
     val primaryShape = RoundedCornerShape(primaryCorner)
-    val buttonHeight = 68.dp
+    val secondaryShape = CircleShape
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         when (status) {
             StopwatchUiStatus.IDLE -> {
                 Button(
                     onClick = onStart,
-                    shape = RoundedCornerShape(36.dp),
+                    shape = primaryShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     contentPadding = PaddingValues(horizontal = 24.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(buttonHeight)
+                        .height(92.dp)
                         .pressScale()
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(26.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Start",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
             StopwatchUiStatus.RUNNING -> {
-                FilledTonalButton(
-                    onClick = onLap,
-                    shape = RoundedCornerShape(36.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = tokens.cardElevated,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    contentPadding = PaddingValues(horizontal = 18.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(buttonHeight)
-                        .pressScale()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Flag,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Lap",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
                 Button(
-                    onClick = onPause,
+                    onClick = onStop,
                     shape = primaryShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp),
                     modifier = Modifier
-                        .weight(1.35f)
-                        .height(buttonHeight)
+                        .fillMaxWidth()
+                        .height(88.dp)
                         .pressScale()
                 ) {
                     Icon(
                         imageVector = Icons.Default.Pause,
                         contentDescription = null,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(26.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Pause",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        text = "Stop",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-            }
 
-            StopwatchUiStatus.PAUSED -> {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onReset,
-                    shape = RoundedCornerShape(36.dp),
-                    border = tokens.strokeDefault,
-                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    shape = secondaryShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = tokens.cardElevated,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = tokens.strokeSubtle,
+                    contentPadding = PaddingValues(horizontal = 20.dp),
                     modifier = Modifier
-                        .weight(1f)
-                        .height(buttonHeight)
+                        .fillMaxWidth()
+                        .height(60.dp)
                         .pressScale()
                 ) {
                     Icon(
@@ -922,29 +910,89 @@ private fun StopwatchMorphingControls(
                     Text(
                         text = "Reset",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
+                FilledTonalButton(
+                    onClick = onLap,
+                    shape = secondaryShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = tokens.cardElevated,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = tokens.strokeSubtle,
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .pressScale()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Flag,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Lap",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            StopwatchUiStatus.PAUSED -> {
                 Button(
                     onClick = onResume,
                     shape = primaryShape,
-                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 24.dp),
                     modifier = Modifier
-                        .weight(1.35f)
-                        .height(buttonHeight)
+                        .fillMaxWidth()
+                        .height(92.dp)
                         .pressScale()
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Start",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = onReset,
+                    shape = secondaryShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = tokens.cardElevated,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = tokens.strokeSubtle,
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .pressScale()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Resume",
+                        text = "Reset",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -967,7 +1015,7 @@ private fun LapRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(

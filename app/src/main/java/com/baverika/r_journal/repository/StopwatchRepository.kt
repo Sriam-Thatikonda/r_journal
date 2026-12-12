@@ -221,9 +221,11 @@ class StopwatchRepository(
 
     suspend fun archiveAndReset(): Boolean = stateMutex.withLock {
         val current = _activeState.value ?: dao.getActiveState() ?: return@withLock false
-        if (current.isRunning) return@withLock false
-
-        val totalDuration = current.accumulatedMillis.coerceAtLeast(0L)
+        val totalDuration = if (current.isRunning) {
+            engine.calculateElapsedMillis(current, engine.nowElapsedRealtime())
+        } else {
+            current.accumulatedMillis
+        }.coerceAtLeast(0L)
         val endedAt = engine.nowWallClock()
         dao.archiveSessionTransaction(
             sessionId = current.sessionId,

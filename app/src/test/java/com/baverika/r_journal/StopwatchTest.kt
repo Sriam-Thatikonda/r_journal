@@ -302,7 +302,7 @@ class StopwatchTest {
     }
 
     @Test
-    fun stopwatchViewModel_preventsActivitySwitchAndRunningReset() = runTest {
+    fun stopwatchViewModel_preventsActivitySwitch_autoSavesOnReset_andSupportsDialTap() = runTest {
         var elapsed = 1_000L
         var wall = 1_765_000_000_000L
         val dao = FakeStopwatchDao()
@@ -319,8 +319,8 @@ class StopwatchTest {
         runCurrent()
         assertEquals(StopwatchActivityType.MEDITATION, vm.uiState.value.selectedActivity)
 
-        // Start running
-        vm.onStartClick()
+        // Dial tap starts timing
+        vm.onDialTap()
         runCurrent()
         assertEquals(StopwatchUiStatus.RUNNING, vm.uiState.value.status)
 
@@ -329,24 +329,33 @@ class StopwatchTest {
         runCurrent()
         assertEquals(StopwatchActivityType.MEDITATION, vm.uiState.value.selectedActivity)
 
-        // Reset blocked while RUNNING
+        // Dial tap pauses while RUNNING
         elapsed += 4_000L
-        vm.onResetClick()
-        runCurrent()
-        assertFalse(vm.uiState.value.showResetConfirmDialog)
-        assertEquals(StopwatchUiStatus.RUNNING, vm.uiState.value.status)
-
-        // Pause -> Switch still blocked while PAUSED, Reset shows confirmation dialog
-        vm.onPauseClick()
+        vm.onDialTap()
         runCurrent()
         assertEquals(StopwatchUiStatus.PAUSED, vm.uiState.value.status)
+        assertEquals(4_000L, vm.uiState.value.elapsedMillis)
+
+        // Switch still blocked while PAUSED
         vm.selectActivity(StopwatchActivityType.PLANK)
         runCurrent()
         assertEquals(StopwatchActivityType.MEDITATION, vm.uiState.value.selectedActivity)
 
+        // Dial tap resumes while PAUSED
+        vm.onDialTap()
+        runCurrent()
+        assertEquals(StopwatchUiStatus.RUNNING, vm.uiState.value.status)
+
+        // Reset while RUNNING immediately saves live elapsed duration and resets to IDLE (no dialog)
+        elapsed += 2_500L
         vm.onResetClick()
         runCurrent()
-        assertTrue(vm.uiState.value.showResetConfirmDialog)
+        assertEquals(StopwatchUiStatus.IDLE, vm.uiState.value.status)
+
+        val completed = repo.completedSessions.first()
+        assertEquals(1, completed.size)
+        assertEquals(StopwatchActivityType.MEDITATION, completed.first().activityType)
+        assertEquals(6_500L, completed.first().durationMillis)
         collectJob.cancel()
     }
 

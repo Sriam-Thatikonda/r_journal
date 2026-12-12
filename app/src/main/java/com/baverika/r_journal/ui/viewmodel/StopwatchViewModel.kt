@@ -10,9 +10,12 @@ import com.baverika.r_journal.repository.SettingsRepository
 import com.baverika.r_journal.repository.StopwatchRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -29,7 +32,6 @@ data class StopwatchUiState(
     val status: StopwatchUiStatus = StopwatchUiStatus.IDLE,
     val elapsedMillis: Long = 0L,
     val laps: List<StopwatchLap> = emptyList(),
-    val showResetConfirmDialog: Boolean = false,
     val rebootRecoveredNotice: Boolean = false,
     val keepScreenOn: Boolean = true
 ) {
@@ -48,8 +50,9 @@ class StopwatchViewModel(
 
     private val _idleActivity = MutableStateFlow(StopwatchActivityType.PLANK)
     private val _displayElapsedMillis = MutableStateFlow(0L)
-    private val _showResetConfirmDialog = MutableStateFlow(false)
     private val _keepScreenOn = MutableStateFlow(initialKeepScreenOn)
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val events: SharedFlow<String> = _events.asSharedFlow()
 
     private var tickerJob: Job? = null
 
@@ -58,7 +61,6 @@ class StopwatchViewModel(
         repository.activeLaps,
         _idleActivity,
         _displayElapsedMillis,
-        _showResetConfirmDialog,
         repository.rebootRecoveredNotice,
         _keepScreenOn
     ) { values ->
@@ -67,9 +69,8 @@ class StopwatchViewModel(
         val laps = values[1] as List<StopwatchLap>
         val idleActivity = values[2] as StopwatchActivityType
         val displayElapsed = values[3] as Long
-        val showResetDialog = values[4] as Boolean
-        val rebootNotice = values[5] as Boolean
-        val keepScreenOn = values[6] as Boolean
+        val rebootNotice = values[4] as Boolean
+        val keepScreenOn = values[5] as Boolean
 
         val status = when {
             activeState == null -> StopwatchUiStatus.IDLE
@@ -88,7 +89,6 @@ class StopwatchViewModel(
             status = status,
             elapsedMillis = resolvedElapsed,
             laps = laps,
-            showResetConfirmDialog = showResetDialog,
             rebootRecoveredNotice = rebootNotice,
             keepScreenOn = keepScreenOn
         )
@@ -129,6 +129,15 @@ class StopwatchViewModel(
         _idleActivity.value = activityType
     }
 
+    fun onDialTap() {
+        val active = repository.activeState.value
+        when {
+            active == null -> onStartClick()
+            active.isRunning -> onPauseClick()
+            else -> onResumeClick()
+        }
+    }
+
     fun onStartClick() {
         if (repository.activeState.value != null) return
         viewModelScope.launch {
@@ -155,33 +164,13 @@ class StopwatchViewModel(
     }
 
     fun onResetClick() {
-        val current = repository.activeState.value ?: return
-        if (current.isRunning) return
-        if (current.accumulatedMillis > 0L) {
-            _showResetConfirmDialog.value = true
-        } else {
-            viewModelScope.launch {
-                repository.discardAndReset()
+        if (repository.activeState.value == null) return
+        viewModelScope.launch {
+            val saved = repository.archiveAndReset()
+            if (saved) {
+                _events.tryEmit("Session saved to history")
             }
         }
-    }
-
-    fun onConfirmSaveAndReset() {
-        _showResetConfirmDialog.value = false
-        viewModelScope.launch {
-            repository.archiveAndReset()
-        }
-    }
-
-    fun onConfirmDiscard() {
-        _showResetConfirmDialog.value = false
-        viewModelScope.launch {
-            repository.discardAndReset()
-        }
-    }
-
-    fun onDismissResetDialog() {
-        _showResetConfirmDialog.value = false
     }
 
     fun dismissRebootNotice() {
