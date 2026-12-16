@@ -114,6 +114,8 @@
     <string name="single_tracker_widget_description">A dedicated widget for a single tracker. Tap anywhere on the widget to update count.</string>
     <string name="challenge_widget_label">Challenge Tracker</string>
     <string name="challenge_widget_description">See your active challenge progress at a glance</string>
+    <string name="stopwatch_widget_label">Stopwatch (Plank &amp; Meditation)</string>
+    <string name="stopwatch_widget_description">Switch Plank or Meditation, Start, Stop, Lap, and Reset right from your home screen</string>
     
     <!-- Motivational Quotes -->
     <string name="quotes_title">Motivational Quotes</string>

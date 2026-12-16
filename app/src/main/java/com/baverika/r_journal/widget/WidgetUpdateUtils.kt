@@ -65,5 +65,8 @@ object WidgetUpdateUtils {
         for (id in singleTrackerIds) {
             TrackerSingleWidgetProvider.updateAppWidget(context, appWidgetManager, id)
         }
+
+        // 7. Stopwatch Widget
+        StopwatchWidgetProvider.requestUpdate(context)
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -98,9 +99,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -602,6 +608,12 @@ fun PremiumFab(
         exit = scaleOut(tween(150)) + fadeOut(tween(140))
     ) {
         if (fabAction != null && fabIcon != null) {
+            val fabLabel = fabDesc ?: "Quick action"
+            val fabContainerColor = if (tokens.isGlassTheme) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f).compositeOver(tokens.barGlass)
+            } else {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.94f)
+            }
             val glassBorder = Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = if (tokens.isGlassTheme) 0.55f else 0.45f),
@@ -616,9 +628,16 @@ fun PremiumFab(
                     .pressScale(interactionSource = interactionSource, pressedScale = 0.92f)
                     .clip(RoundedCornerShape(22.dp))
                     .border(1.3.dp, glassBorder, RoundedCornerShape(22.dp))
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = fabLabel
+                    }
                     .combinedClickable(
                         interactionSource = interactionSource,
-                        indication = null,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClickLabel = fabLabel,
+                        onLongClickLabel = "Open Quick Create menu",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             fabAction()
@@ -629,7 +648,7 @@ fun PremiumFab(
                         }
                     ),
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = if (tokens.isGlassTheme) 0.24f else 0.92f),
+                color = fabContainerColor,
                 contentColor = if (tokens.isGlassTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
                 shadowElevation = 8.dp
             ) {
@@ -656,7 +675,7 @@ fun PremiumFab(
                     ) { icon ->
                         Icon(
                             imageVector = icon,
-                            contentDescription = fabDesc,
+                            contentDescription = null,
                             tint = if (tokens.isGlassTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(28.dp)
                         )

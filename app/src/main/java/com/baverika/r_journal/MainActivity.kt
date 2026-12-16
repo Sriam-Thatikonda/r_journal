@@ -42,7 +42,6 @@ import com.baverika.r_journal.repository.PasswordRepository
 import com.baverika.r_journal.repository.QuickNoteRepository
 import com.baverika.r_journal.repository.SettingsRepository
 import com.baverika.r_journal.repository.StopwatchRepository
-import com.baverika.r_journal.stopwatch.StopwatchEngine
 import com.baverika.r_journal.ui.components.AmbientBackdrop
 import com.baverika.r_journal.ui.components.FloatingBottomDock
 import com.baverika.r_journal.ui.components.PremiumDrawerContent
@@ -220,14 +219,8 @@ class MainActivity : FragmentActivity() {
         // Challenge Tracker repository
         val challengeRepo = ChallengeRepository(db.challengeDao())
 
-        // Stopwatch repository
-        val stopwatchEngine = StopwatchEngine(
-            bootCountProvider = { StopwatchEngine.readBootCount(this) }
-        )
-        val localStopwatchRepo = StopwatchRepository(
-            dao = db.stopwatchDao(),
-            engine = stopwatchEngine
-        )
+        // Stopwatch repository (shared singleton so app & home-screen widget stay synchronized)
+        val localStopwatchRepo = StopwatchRepository.getInstance(this)
         stopwatchRepo = localStopwatchRepo
         lifecycleScope.launch(Dispatchers.IO) {
             localStopwatchRepo.ensureRestored()

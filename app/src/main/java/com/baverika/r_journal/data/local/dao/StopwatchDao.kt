@@ -71,6 +71,16 @@ interface StopwatchDao {
         ORDER BY l.recordedAt ASC, l.lapNumber ASC
         """
     )
+    fun observeCompletedSessionLaps(): Flow<List<StopwatchLap>>
+
+    @Query(
+        """
+        SELECT l.* FROM stopwatch_laps l
+        INNER JOIN stopwatch_sessions s ON l.sessionId = s.id
+        WHERE s.status = 'COMPLETED'
+        ORDER BY l.recordedAt ASC, l.lapNumber ASC
+        """
+    )
     suspend fun getCompletedSessionLapsSync(): List<StopwatchLap>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

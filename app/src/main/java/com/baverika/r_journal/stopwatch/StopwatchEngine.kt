@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.baverika.r_journal.data.local.entity.StopwatchActiveState
 import com.baverika.r_journal.data.local.entity.StopwatchActivityType
+import com.baverika.r_journal.data.local.entity.StopwatchLap
 import com.baverika.r_journal.data.local.entity.StopwatchSession
 import java.time.DayOfWeek
 import java.time.Instant
@@ -23,7 +24,7 @@ data class ActivityDashboardSummary(
 data class HistoryActivityStats(
     val activityType: StopwatchActivityType,
     val totalDurationMillis: Long,
-    val highestSessionMillis: Long,
+    val highestLapMillis: Long,
     val sessionCount: Int
 )
 
@@ -190,15 +191,24 @@ class StopwatchEngine(
 
         fun computeHistoryStats(
             completedSessions: List<StopwatchSession>,
+            completedLaps: List<StopwatchLap>,
             activityType: StopwatchActivityType
         ): HistoryActivityStats {
             val matching = completedSessions.filter { it.activityType == activityType }
             val total = matching.sumOf { it.durationMillis.coerceAtLeast(0L) }
-            val highest = matching.maxOfOrNull { it.durationMillis.coerceAtLeast(0L) } ?: 0L
+            val lapsBySessionId = completedLaps.groupBy { it.sessionId }
+            val highestLap = matching.maxOfOrNull { session ->
+                val sessionLaps = lapsBySessionId[session.id].orEmpty()
+                if (sessionLaps.isNotEmpty()) {
+                    sessionLaps.maxOf { it.splitMillis.coerceAtLeast(0L) }
+                } else {
+                    session.durationMillis.coerceAtLeast(0L)
+                }
+            } ?: 0L
             return HistoryActivityStats(
                 activityType = activityType,
                 totalDurationMillis = total,
-                highestSessionMillis = highest,
+                highestLapMillis = highestLap,
                 sessionCount = matching.size
             )
         }

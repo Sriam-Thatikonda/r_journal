@@ -270,12 +270,12 @@ private fun ActivityHistorySummaryCard(
 
             Column {
                 Text(
-                    text = "Highest Session",
+                    text = "Highest Lap",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = StopwatchEngine.formatDurationHuman(stats.highestSessionMillis),
+                    text = StopwatchEngine.formatDurationHuman(stats.highestLapMillis),
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = JetBrainsMonoFamily,
                     fontWeight = FontWeight.SemiBold,

@@ -133,6 +133,17 @@ class StopwatchTest {
                 .sortedWith(compareBy<StopwatchLap> { it.recordedAt }.thenBy { it.lapNumber })
         }
 
+        override fun observeCompletedSessionLaps(): Flow<List<StopwatchLap>> =
+            sessionsFlow.map { map ->
+                val completedIds = map.values
+                    .filter { it.status == StopwatchSessionStatus.COMPLETED }
+                    .map { it.id }
+                    .toSet()
+                lapsFlow.value
+                    .filter { it.sessionId in completedIds }
+                    .sortedWith(compareBy<StopwatchLap> { it.recordedAt }.thenBy { it.lapNumber })
+            }
+
         override suspend fun insertSessions(sessions: List<StopwatchSession>) {
             val map = sessionsFlow.value.toMutableMap()
             sessions.forEach { map[it.id] = it }
@@ -437,7 +448,7 @@ class StopwatchTest {
         val allState = historyVm.uiState.value
         assertEquals(3, allState.sessions.size)
         assertEquals(150_000L, allState.plankStats.totalDurationMillis)
-        assertEquals(90_000L, allState.plankStats.highestSessionMillis)
+        assertEquals(90_000L, allState.plankStats.highestLapMillis)
         assertEquals(300_000L, allState.meditationStats.totalDurationMillis)
 
         historyVm.setTimeFilter(StopwatchTimeFilter.CURRENT_MONTH)
@@ -550,5 +561,104 @@ class StopwatchTest {
         assertEquals("exp-1", exportedSessions.first().id)
         assertEquals(1, exportedLaps.size)
         assertEquals("lap-exp-1", exportedLaps.first().id)
+    }
+
+    @Test
+    fun computeHistoryStats_tracksHighestLapWithZeroLapSessionFallback() = runTest {
+        val ist = ZoneId.of("Asia/Kolkata")
+        val baseUtc = ZonedDateTime.of(2026, 12, 12, 9, 0, 0, 0, ist).toInstant().toEpochMilli()
+        val dao = FakeStopwatchDao()
+        val engine = StopwatchEngine({ 0L }, { baseUtc }, { 1 })
+        val repo = StopwatchRepository(dao, engine)
+
+        // Plank session 1: 120s total, with two laps (40s and 75s) -> max lap = 75s
+        dao.insertSession(
+            StopwatchSession(
+                id = "p-lapped",
+                activityType = StopwatchActivityType.PLANK,
+                startedAt = baseUtc,
+                endedAt = baseUtc + 120_000L,
+                durationMillis = 120_000L,
+                status = StopwatchSessionStatus.COMPLETED
+            )
+        )
+        dao.insertLaps(
+            listOf(
+                StopwatchLap(
+                    id = "l1",
+                    sessionId = "p-lapped",
+                    lapNumber = 1,
+                    splitMillis = 40_000L,
+                    totalElapsedMillis = 40_000L,
+                    recordedAt = baseUtc + 40_000L
+                ),
+                StopwatchLap(
+                    id = "l2",
+                    sessionId = "p-lapped",
+                    lapNumber = 2,
+                    splitMillis = 75_000L,
+                    totalElapsedMillis = 115_000L,
+                    recordedAt = baseUtc + 115_000L
+                )
+            )
+        )
+
+        // Plank session 2: 95s total, 0 recorded laps -> treated as single 95s lap -> beats 75s
+        dao.insertSession(
+            StopwatchSession(
+                id = "p-unlapped",
+                activityType = StopwatchActivityType.PLANK,
+                startedAt = baseUtc + 200_000L,
+                endedAt = baseUtc + 295_000L,
+                durationMillis = 95_000L,
+                status = StopwatchSessionStatus.COMPLETED
+            )
+        )
+
+        // Meditation session: 600s total, laps (250s and 350s) -> max lap = 350s (not 600s)
+        dao.insertSession(
+            StopwatchSession(
+                id = "m-lapped",
+                activityType = StopwatchActivityType.MEDITATION,
+                startedAt = baseUtc + 400_000L,
+                endedAt = baseUtc + 1_000_000L,
+                durationMillis = 600_000L,
+                status = StopwatchSessionStatus.COMPLETED
+            )
+        )
+        dao.insertLaps(
+            listOf(
+                StopwatchLap(
+                    id = "ml1",
+                    sessionId = "m-lapped",
+                    lapNumber = 1,
+                    splitMillis = 250_000L,
+                    totalElapsedMillis = 250_000L,
+                    recordedAt = baseUtc + 650_000L
+                ),
+                StopwatchLap(
+                    id = "ml2",
+                    sessionId = "m-lapped",
+                    lapNumber = 2,
+                    splitMillis = 350_000L,
+                    totalElapsedMillis = 600_000L,
+                    recordedAt = baseUtc + 1_000_000L
+                )
+            )
+        )
+
+        val historyVm = StopwatchHistoryViewModel(repo) { baseUtc + 1_100_000L }
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            historyVm.uiState.collect {}
+        }
+        advanceUntilIdle()
+
+        val state = historyVm.uiState.value
+        assertEquals(215_000L, state.plankStats.totalDurationMillis)
+        assertEquals(95_000L, state.plankStats.highestLapMillis)
+        assertEquals(600_000L, state.meditationStats.totalDurationMillis)
+        assertEquals(350_000L, state.meditationStats.highestLapMillis)
+
+        collectJob.cancel()
     }
 }

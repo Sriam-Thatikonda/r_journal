@@ -138,6 +138,19 @@
                 android:resource="@xml/tracker_single_widget_info" />
         </receiver>
 
+        <!-- Stopwatch Widget Provider -->
+        <receiver
+            android:name=".widget.StopwatchWidgetProvider"
+            android:label="@string/stopwatch_widget_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stopwatch_widget_info" />
+        </receiver>
+
         <!-- Internal non-exported receiver for AppWidget interaction PendingIntents -->
         <receiver
             android:name=".receiver.WidgetActionReceiver"

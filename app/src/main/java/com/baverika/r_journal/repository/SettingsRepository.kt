@@ -2,6 +2,7 @@ package com.baverika.r_journal.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.baverika.r_journal.data.local.entity.StopwatchActivityType
 import com.baverika.r_journal.ui.theme.AppFontStyle
 import com.baverika.r_journal.ui.theme.AppTheme
 import com.baverika.r_journal.utils.AppLockTimeout
@@ -33,6 +34,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_LAST_JOURNAL_NOTIFIED_DATE = "last_journal_notified_date"
         private const val KEY_LAST_EVENT_NOTIFIED_DATE = "last_event_notified_date"
         private const val KEY_STOPWATCH_KEEP_SCREEN_ON = "stopwatch_keep_screen_on"
+        private const val KEY_STOPWATCH_WIDGET_ACTIVITY = "stopwatch_widget_activity"
     }
 
     var notifTasksEnabled: Boolean
@@ -151,4 +153,10 @@ class SettingsRepository(context: Context) {
     var stopwatchKeepScreenOn: Boolean
         get() = prefs.getBoolean(KEY_STOPWATCH_KEEP_SCREEN_ON, true)
         set(value) = prefs.edit().putBoolean(KEY_STOPWATCH_KEEP_SCREEN_ON, value).apply()
+
+    var stopwatchWidgetActivity: StopwatchActivityType
+        get() = StopwatchActivityType.fromString(
+            prefs.getString(KEY_STOPWATCH_WIDGET_ACTIVITY, StopwatchActivityType.PLANK.name)
+        )
+        set(value) = prefs.edit().putString(KEY_STOPWATCH_WIDGET_ACTIVITY, value.name).apply()
 }

@@ -1,6 +1,8 @@
 package com.baverika.r_journal.repository
 
+import android.content.Context
 import com.baverika.r_journal.data.local.dao.StopwatchDao
+import com.baverika.r_journal.data.local.database.JournalDatabase
 import com.baverika.r_journal.data.local.entity.StopwatchActiveState
 import com.baverika.r_journal.data.local.entity.StopwatchActivityType
 import com.baverika.r_journal.data.local.entity.StopwatchLap
@@ -9,6 +11,7 @@ import com.baverika.r_journal.data.local.entity.StopwatchSessionStatus
 import com.baverika.r_journal.data.local.entity.StopwatchSessionWithLaps
 import com.baverika.r_journal.stopwatch.ActivityDashboardSummary
 import com.baverika.r_journal.stopwatch.StopwatchEngine
+import com.baverika.r_journal.widget.StopwatchWidgetProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +30,8 @@ data class RestoredStopwatchSnapshot(
 
 class StopwatchRepository(
     private val dao: StopwatchDao,
-    private val engine: StopwatchEngine
+    private val engine: StopwatchEngine,
+    private val onStateChanged: () -> Unit = {}
 ) {
     private val stateMutex = Mutex()
 
@@ -43,6 +47,8 @@ class StopwatchRepository(
     }
 
     val completedSessions: Flow<List<StopwatchSession>> = dao.observeCompletedSessions()
+
+    val completedSessionLaps: Flow<List<StopwatchLap>> = dao.observeCompletedSessionLaps()
 
     val plankDashboardSummary: Flow<ActivityDashboardSummary> = completedSessions.map { sessions ->
         StopwatchEngine.computeDashboardSummary(sessions, StopwatchActivityType.PLANK, engine.nowWallClock())
@@ -143,6 +149,7 @@ class StopwatchRepository(
         dao.startSessionTransaction(session, activeState)
         _rebootRecoveredNotice.value = false
         _activeState.value = activeState
+        onStateChanged()
         activeState
     }
 
@@ -169,6 +176,7 @@ class StopwatchRepository(
             activeState = updated
         )
         _activeState.value = updated
+        onStateChanged()
         updated
     }
 
@@ -193,6 +201,7 @@ class StopwatchRepository(
         )
         _rebootRecoveredNotice.value = false
         _activeState.value = updated
+        onStateChanged()
         updated
     }
 
@@ -216,6 +225,7 @@ class StopwatchRepository(
             recordedAt = nowWall
         )
         dao.insertLap(lap)
+        onStateChanged()
         lap
     }
 
@@ -234,6 +244,7 @@ class StopwatchRepository(
         )
         _rebootRecoveredNotice.value = false
         _activeState.value = null
+        onStateChanged()
         totalDuration > 0L
     }
 
@@ -243,6 +254,7 @@ class StopwatchRepository(
         dao.discardSessionTransaction(current.sessionId)
         _rebootRecoveredNotice.value = false
         _activeState.value = null
+        onStateChanged()
     }
 
     /**
@@ -294,5 +306,33 @@ class StopwatchRepository(
 
     fun calculateCurrentElapsed(state: StopwatchActiveState?): Long {
         return engine.calculateElapsedMillis(state)
+    }
+
+    suspend fun getLapsForSessionSync(sessionId: String): List<StopwatchLap> {
+        return dao.getLapsForSessionSync(sessionId)
+    }
+
+    companion object {
+        @Volatile
+        private var instance: StopwatchRepository? = null
+
+        fun getInstance(context: Context): StopwatchRepository {
+            return instance ?: synchronized(this) {
+                instance ?: run {
+                    val appContext = context.applicationContext
+                    val db = JournalDatabase.getDatabase(appContext)
+                    val engine = StopwatchEngine(
+                        bootCountProvider = { StopwatchEngine.readBootCount(appContext) }
+                    )
+                    StopwatchRepository(
+                        dao = db.stopwatchDao(),
+                        engine = engine,
+                        onStateChanged = {
+                            StopwatchWidgetProvider.requestUpdate(appContext)
+                        }
+                    ).also { instance = it }
+                }
+            }
+        }
     }
 }

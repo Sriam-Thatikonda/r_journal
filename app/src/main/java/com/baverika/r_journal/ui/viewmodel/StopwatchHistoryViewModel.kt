@@ -59,17 +59,25 @@ class StopwatchHistoryViewModel(
         if (sessionId == null) flowOf(null) else repository.observeSessionWithLaps(sessionId)
     }
 
-    private val completedSessionsWithLoaded = repository.completedSessions
-        .map<List<StopwatchSession>, List<StopwatchSession>?> { it }
-        .onStart { emit(null) }
+    private val completedSessionsWithLaps = combine(
+        repository.completedSessions
+            .map<List<StopwatchSession>, List<StopwatchSession>?> { it }
+            .onStart { emit(null) },
+        repository.completedSessionLaps
+            .onStart { emit(emptyList()) }
+    ) { sessions, laps ->
+        sessions to laps
+    }
 
     val uiState: StateFlow<StopwatchHistoryUiState> = combine(
-        completedSessionsWithLoaded,
+        completedSessionsWithLaps,
         _activityFilter,
         _timeFilter,
         selectedDetailFlow,
         _sessionPendingDelete
-    ) { maybeSessions, activityFilter, timeFilter, selectedDetail, pendingDelete ->
+    ) { sessionsAndLaps, activityFilter, timeFilter, selectedDetail, pendingDelete ->
+        val maybeSessions = sessionsAndLaps.first
+        val allCompletedLaps = sessionsAndLaps.second
         if (maybeSessions == null) {
             return@combine StopwatchHistoryUiState(
                 isLoading = true,
@@ -90,9 +98,11 @@ class StopwatchHistoryViewModel(
                 maybeSessions.filter { it.startedAt >= weekStart }
             }
         }
+        val filteredSessionIds = timeFiltered.map { it.id }.toSet()
+        val filteredLaps = allCompletedLaps.filter { it.sessionId in filteredSessionIds }
 
-        val plankStats = StopwatchEngine.computeHistoryStats(timeFiltered, StopwatchActivityType.PLANK)
-        val meditationStats = StopwatchEngine.computeHistoryStats(timeFiltered, StopwatchActivityType.MEDITATION)
+        val plankStats = StopwatchEngine.computeHistoryStats(timeFiltered, filteredLaps, StopwatchActivityType.PLANK)
+        val meditationStats = StopwatchEngine.computeHistoryStats(timeFiltered, filteredLaps, StopwatchActivityType.MEDITATION)
 
         val fullyFiltered = when (activityFilter) {
             StopwatchActivityFilter.ALL -> timeFiltered

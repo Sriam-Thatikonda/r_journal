@@ -5,13 +5,18 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import com.baverika.r_journal.MainActivity
 import com.baverika.r_journal.data.local.database.JournalDatabase
+import com.baverika.r_journal.data.local.entity.StopwatchActivityType
 import com.baverika.r_journal.quotes.widget.QuotesWidgetReceiver
 import com.baverika.r_journal.repository.JournalRepository
+import com.baverika.r_journal.repository.SettingsRepository
+import com.baverika.r_journal.repository.StopwatchRepository
 import com.baverika.r_journal.repository.TrackerRepository
 import com.baverika.r_journal.tasks.widget.TaskWidgetProvider
 import com.baverika.r_journal.widget.HabitWidgetProvider
+import com.baverika.r_journal.widget.StopwatchWidgetProvider
 import com.baverika.r_journal.widget.TrackerSingleWidgetProvider
 import com.baverika.r_journal.widget.TrackerWidgetProvider
 import kotlinx.coroutines.CoroutineScope
@@ -120,6 +125,84 @@ class WidgetActionReceiver : BroadcastReceiver() {
 
             QuotesWidgetReceiver.ACTION_REFRESH_WIDGET -> {
                 QuotesWidgetReceiver.refreshAllWidgets(context)
+            }
+
+            StopwatchWidgetProvider.ACTION_SELECT_PLANK,
+            StopwatchWidgetProvider.ACTION_SELECT_MEDITATION,
+            StopwatchWidgetProvider.ACTION_START_OR_RESUME,
+            StopwatchWidgetProvider.ACTION_STOP,
+            StopwatchWidgetProvider.ACTION_LAP,
+            StopwatchWidgetProvider.ACTION_RESET -> {
+                handleStopwatchWidgetAction(context, intent.action!!)
+            }
+        }
+    }
+
+    private fun handleStopwatchWidgetAction(context: Context, action: String) {
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val repo = StopwatchRepository.getInstance(appContext)
+                val snapshot = repo.ensureRestored()
+                val active = snapshot.activeState
+                val settingsRepo = SettingsRepository(appContext)
+                var toastMessage: String? = null
+
+                when (action) {
+                    StopwatchWidgetProvider.ACTION_SELECT_PLANK -> {
+                        if (active == null) {
+                            settingsRepo.stopwatchWidgetActivity = StopwatchActivityType.PLANK
+                        } else if (active.activityType != StopwatchActivityType.PLANK) {
+                            toastMessage = "Reset stopwatch to switch activity"
+                        }
+                    }
+
+                    StopwatchWidgetProvider.ACTION_SELECT_MEDITATION -> {
+                        if (active == null) {
+                            settingsRepo.stopwatchWidgetActivity = StopwatchActivityType.MEDITATION
+                        } else if (active.activityType != StopwatchActivityType.MEDITATION) {
+                            toastMessage = "Reset stopwatch to switch activity"
+                        }
+                    }
+
+                    StopwatchWidgetProvider.ACTION_START_OR_RESUME -> {
+                        when {
+                            active == null -> repo.start(settingsRepo.stopwatchWidgetActivity)
+                            !active.isRunning -> repo.resume()
+                        }
+                    }
+
+                    StopwatchWidgetProvider.ACTION_STOP -> {
+                        if (active?.isRunning == true) {
+                            repo.pause()
+                        }
+                    }
+
+                    StopwatchWidgetProvider.ACTION_LAP -> {
+                        if (active?.isRunning == true) {
+                            repo.recordLap()
+                        }
+                    }
+
+                    StopwatchWidgetProvider.ACTION_RESET -> {
+                        if (active != null) {
+                            val saved = repo.archiveAndReset()
+                            if (saved) {
+                                toastMessage = "Session saved to history"
+                            }
+                        }
+                    }
+                }
+
+                withContext(Dispatchers.Main) {
+                    StopwatchWidgetProvider.requestUpdate(appContext)
+                    toastMessage?.let { msg ->
+                        Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } finally {
+                pendingResult.finish()
             }
         }
     }
