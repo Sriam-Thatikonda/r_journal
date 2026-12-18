@@ -1,14 +1,19 @@
 package com.baverika.r_journal.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,15 +24,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.EventAvailable
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Mood
-import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,7 +54,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,19 +64,94 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.baverika.r_journal.data.model.MilestoneStats
+import com.baverika.r_journal.data.model.MoodCatalog
+import com.baverika.r_journal.data.model.MoodDefinition
 import com.baverika.r_journal.stopwatch.StopwatchEngine
 import com.baverika.r_journal.ui.theme.JetBrainsMonoFamily
+import com.baverika.r_journal.ui.theme.LocalAppTheme
 import com.baverika.r_journal.ui.theme.LocalDesignTokens
+import com.baverika.r_journal.ui.theme.getEffectiveColor
 import com.baverika.r_journal.ui.theme.pressScale
 import com.baverika.r_journal.utils.CardShareUtils
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
+
+internal data class PeakDayDisplay(
+    val headline: String,
+    val wordBadge: String?
+)
+
+internal data class TopMoodDisplay(
+    val label: String,
+    val detail: String?,
+    val mood: MoodDefinition?
+)
+
+internal data class JournalProgressDisplay(
+    val fraction: Float,
+    val percent: Int
+)
+
+/**
+ * Splits a formatted peak day string such as `"Jun 15, 2026 (420 words)"` into
+ * a date headline and an optional trailing word-count badge.
+ */
+internal fun parsePeakWritingDay(raw: String): PeakDayDisplay {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return PeakDayDisplay("No entries yet", null)
+    val openIdx = trimmed.lastIndexOf(" (")
+    if (openIdx > 0 && trimmed.endsWith(")")) {
+        val headline = trimmed.substring(0, openIdx).trim()
+        val badge = trimmed.substring(openIdx + 2, trimmed.length - 1).trim()
+        return PeakDayDisplay(
+            headline = headline.ifEmpty { trimmed },
+            wordBadge = badge.takeIf { it.isNotEmpty() }
+        )
+    }
+    return PeakDayDisplay(headline = trimmed, wordBadge = null)
+}
+
+/**
+ * Extracts mood label, percentage detail, and matching [MoodDefinition] from
+ * a formatted string such as `"Happy (66% of logs)"`.
+ */
+internal fun parseTopMood(raw: String): TopMoodDisplay {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return TopMoodDisplay("No mood logged", null, null)
+    val openIdx = trimmed.lastIndexOf(" (")
+    if (openIdx > 0 && trimmed.endsWith(")")) {
+        val label = trimmed.substring(0, openIdx).trim().ifEmpty { trimmed }
+        val detail = trimmed.substring(openIdx + 2, trimmed.length - 1).trim().takeIf { it.isNotEmpty() }
+        return TopMoodDisplay(
+            label = label,
+            detail = detail,
+            mood = MoodCatalog.findById(label)
+        )
+    }
+    return TopMoodDisplay(
+        label = trimmed,
+        detail = null,
+        mood = MoodCatalog.findById(trimmed)
+    )
+}
+
+/**
+ * Computes clamped journal consistency progress (`0f..1f` and `0..100` percent).
+ */
+internal fun calculateJournalProgress(daysJournaled: Int, daysInPeriod: Int): JournalProgressDisplay {
+    if (daysInPeriod <= 0) return JournalProgressDisplay(0f, 0)
+    val fraction = (daysJournaled.toFloat() / daysInPeriod.toFloat()).coerceIn(0f, 1f)
+    val percent = (fraction * 100f).roundToInt().coerceIn(0, 100)
+    return JournalProgressDisplay(fraction = fraction, percent = percent)
+}
 
 @Composable
 fun MilestoneCardDialog(
@@ -97,12 +178,12 @@ fun MilestoneCardDialog(
             tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Scrollable preview wraps the recorded GraphicsLayer so the full card
@@ -222,199 +303,586 @@ private fun MilestoneShareableCardContent(
     meditationDurationMillis: Long? = null
 ) {
     val tokens = LocalDesignTokens.current
+    val appTheme = LocalAppTheme.current
     val numberFormat = remember { NumberFormat.getNumberInstance(Locale.getDefault()) }
+
     val formattedWords = numberFormat.format(stats.totalWordsWritten)
     val formattedImages = numberFormat.format(stats.totalImagesAttached)
     val formattedAudio = numberFormat.format(stats.totalAudioNotesRecorded)
+    val formattedTasks = numberFormat.format(stats.totalTasksCompleted)
 
+    val journalProgress = remember(stats.totalDaysJournaled, stats.totalDaysInPeriod) {
+        calculateJournalProgress(stats.totalDaysJournaled, stats.totalDaysInPeriod)
+    }
+    val peakDay = remember(stats.mostActiveDay) {
+        parsePeakWritingDay(stats.mostActiveDay)
+    }
+    val topMood = remember(stats.topMood) {
+        parseTopMood(stats.topMood)
+    }
+
+    val cardShape = RoundedCornerShape(tokens.cardRadius)
+    val primaryAccent = MaterialTheme.colorScheme.primary
+    val secondaryAccent = MaterialTheme.colorScheme.secondary
+    val tertiaryAccent = MaterialTheme.colorScheme.tertiary
+    val moodAccent = topMood.mood?.let { mood ->
+        getEffectiveColor(mood.accentColor(appTheme.isDark), appTheme)
+    } ?: tertiaryAccent
+
+    val avgWordsSubtitle = remember(stats.totalWordsWritten, stats.totalDaysJournaled) {
+        if (stats.totalDaysJournaled > 0 && stats.totalWordsWritten > 0) {
+            val avg = (stats.totalWordsWritten.toFloat() / stats.totalDaysJournaled).roundToInt()
+            "~${numberFormat.format(avg)} words / active day"
+        } else {
+            "Start writing to build your story"
+        }
+    }
+
+    // Opaque theme surface ensures exported PNGs render cleanly on any external chat or image viewer background.
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(tokens.cardRadius))
+            .clip(cardShape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, tokens.borderSubtle, RoundedCornerShape(tokens.cardRadius))
+            .then(
+                if (tokens.ambientGlowTop != Color.Transparent) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                tokens.ambientGlowTop,
+                                Color.Transparent,
+                                tokens.ambientGlowBottom
+                            )
+                        )
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .border(1.dp, tokens.borderDefault, cardShape)
             .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Header Banner
-        Box(
+        // Editorial Poster Header
+        MilestonePosterHeader(year = stats.year)
+
+        // Hero Bento Module: Words Written + Days Journaled Progress Ring
+        BentoTileSurface(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "WORDS WRITTEN",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = JetBrainsMonoFamily,
+                        letterSpacing = 0.9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formattedWords,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = avgWordsSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                DaysJournaledRing(
+                    progress = journalProgress,
+                    daysJournaled = stats.totalDaysJournaled,
+                    daysInPeriod = stats.totalDaysInPeriod
+                )
+            }
+        }
+
+        // Row 1: Top Mood & Tasks Completed
+        BentoGridRow {
+            BentoStatTile(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                eyebrow = "TOP MOOD",
+                value = topMood.label,
+                sublabel = topMood.detail ?: "Log moods to see trends",
+                accent = moodAccent,
+                badgeContent = {
+                    if (topMood.mood != null) {
+                        Text(
+                            text = topMood.mood.emoji,
+                            fontSize = 17.sp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Mood,
+                            contentDescription = null,
+                            tint = moodAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            )
+
+            BentoStatTile(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                eyebrow = "TASKS DONE",
+                value = formattedTasks,
+                sublabel = if (stats.totalTasksCompleted == 1) "task completed" else "tasks completed",
+                accent = secondaryAccent,
+                icon = Icons.Rounded.CheckCircle
+            )
+        }
+
+        // Highlight Strip: Peak Writing Day
+        BentoTileSurface(elevated = true, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BentoIconBadge(
+                    accent = tertiaryAccent,
+                    icon = Icons.Rounded.CalendarToday
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "PEAK WRITING DAY",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = JetBrainsMonoFamily,
+                        letterSpacing = 0.8.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = peakDay.headline,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (peakDay.wordBadge != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = tokens.highlightFill,
+                        border = tokens.strokeSubtle
+                    ) {
+                        Text(
+                            text = peakDay.wordBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Row 2: Media Captured (Photos & Voice Notes)
+        BentoGridRow {
+            BentoStatTile(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                eyebrow = "PHOTOS",
+                value = formattedImages,
+                sublabel = if (stats.totalImagesAttached == 1) "photo saved" else "photos saved",
+                accent = primaryAccent,
+                icon = Icons.Rounded.Image
+            )
+
+            BentoStatTile(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                eyebrow = "VOICE NOTES",
+                value = formattedAudio,
+                sublabel = if (stats.totalAudioNotesRecorded == 1) "note recorded" else "notes recorded",
+                accent = tertiaryAccent,
+                icon = Icons.Rounded.Mic
+            )
+        }
+
+        // Conditional Stopwatch Row (Plank & Meditation)
+        if (plankDurationMillis != null && meditationDurationMillis != null) {
+            BentoGridRow {
+                BentoStatTile(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    eyebrow = "PLANK TIME",
+                    value = StopwatchEngine.formatDurationHuman(plankDurationMillis),
+                    sublabel = "all-time logged",
+                    accent = primaryAccent,
+                    icon = Icons.Rounded.FitnessCenter
+                )
+                BentoStatTile(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    eyebrow = "MEDITATION",
+                    value = StopwatchEngine.formatDurationHuman(meditationDurationMillis),
+                    sublabel = "mindful minutes",
+                    accent = secondaryAccent,
+                    icon = Icons.Rounded.SelfImprovement
+                )
+            }
+        } else if (plankDurationMillis != null) {
+            BentoStatTile(
+                modifier = Modifier.fillMaxWidth(),
+                eyebrow = "PLANK TIME",
+                value = StopwatchEngine.formatDurationHuman(plankDurationMillis),
+                sublabel = "all-time logged",
+                accent = primaryAccent,
+                icon = Icons.Rounded.FitnessCenter
+            )
+        } else if (meditationDurationMillis != null) {
+            BentoStatTile(
+                modifier = Modifier.fillMaxWidth(),
+                eyebrow = "MEDITATION",
+                value = StopwatchEngine.formatDurationHuman(meditationDurationMillis),
+                sublabel = "mindful minutes",
+                accent = secondaryAccent,
+                icon = Icons.Rounded.SelfImprovement
+            )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        // Editorial Poster Footer
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = tokens.borderSubtle
+        )
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.tertiary
-                        )
-                    ),
-                    shape = RoundedCornerShape(16.dp)
-                )
-                .padding(vertical = 16.dp, horizontal = 16.dp),
-            contentAlignment = Alignment.Center
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(
+                shape = CircleShape,
+                color = tokens.highlightFill,
+                border = tokens.strokeSubtle
+            ) {
                 Text(
-                    text = "🎉 ${stats.year} Milestone Card",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Your reflection story (Jan 1 – Dec 31, ${stats.year})",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                    text = "R-JOURNAL",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.9.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 7 Metric Items + Stopwatch Activity Totals
-        Column(
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            MilestoneMetricRow(
-                icon = Icons.Default.Create,
-                iconTint = MaterialTheme.colorScheme.primary,
-                title = "Total Words Written",
-                value = "$formattedWords words"
-            )
-
-            MilestoneMetricRow(
-                icon = Icons.Default.Image,
-                iconTint = Color(0xFF4FC3F7),
-                title = "Photos & Images Saved",
-                value = "$formattedImages ${if (stats.totalImagesAttached == 1) "photo" else "photos"}"
-            )
-
-            MilestoneMetricRow(
-                icon = Icons.Default.Mic,
-                iconTint = Color(0xFFFF8A65),
-                title = "Voice Notes Recorded",
-                value = "$formattedAudio ${if (stats.totalAudioNotesRecorded == 1) "voice note" else "voice notes"}"
-            )
-
-            MilestoneMetricRow(
-                icon = Icons.Default.DateRange,
-                iconTint = Color(0xFFFFB74D),
-                title = "Most Active Writing Day",
-                value = stats.mostActiveDay
-            )
-
-            MilestoneMetricRow(
-                icon = Icons.Default.CheckCircle,
-                iconTint = Color(0xFF81C784),
-                title = "Total Tasks Completed",
-                value = "${stats.totalTasksCompleted} tasks"
-            )
-
-            MilestoneMetricRow(
-                icon = Icons.Default.Mood,
-                iconTint = Color(0xFFBA68C8),
-                title = "Top Mood of the Year",
-                value = stats.topMood
-            )
-
-            MilestoneMetricRow(
-                icon = Icons.Default.EventAvailable,
-                iconTint = MaterialTheme.colorScheme.secondary,
-                title = "Total Days Journaled",
-                value = "${stats.totalDaysJournaled} / ${stats.totalDaysInPeriod} days"
-            )
-
-            if (plankDurationMillis != null || meditationDurationMillis != null) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    color = tokens.borderSubtle
-                )
-                plankDurationMillis?.let { millis ->
-                    MilestoneMetricRow(
-                        icon = Icons.Default.FitnessCenter,
-                        iconTint = Color(0xFF4FC3F7),
-                        title = "Total Plank Time",
-                        value = StopwatchEngine.formatDurationHuman(millis)
-                    )
-                }
-                meditationDurationMillis?.let { millis ->
-                    MilestoneMetricRow(
-                        icon = Icons.Default.SelfImprovement,
-                        iconTint = Color(0xFFBA68C8),
-                        title = "Total Meditation Time",
-                        value = StopwatchEngine.formatDurationHuman(millis)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Subtle Branded Watermark Footer for Shared Export
-        Surface(
-            shape = CircleShape,
-            color = tokens.highlightFill,
-            border = BorderStroke(0.75.dp, tokens.borderSubtle)
-        ) {
             Text(
-                text = "R-Journal • ${stats.year} Year in Review",
+                text = "JAN 1 – DEC 31, ${stats.year}",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = JetBrainsMonoFamily,
-                letterSpacing = 0.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                letterSpacing = 0.6.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
 @Composable
-private fun MilestoneMetricRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    value: String
-) {
+private fun MilestonePosterHeader(year: Int) {
     val tokens = LocalDesignTokens.current
-    Surface(
-        color = tokens.cardElevated,
-        border = tokens.strokeSubtle,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Surface(
+                shape = CircleShape,
+                color = tokens.highlightFill,
+                border = tokens.strokeSubtle
+            ) {
+                Text(
+                    text = "YEAR IN REVIEW",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .background(iconTint.copy(alpha = 0.16f), shape = RoundedCornerShape(10.dp)),
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    .border(0.75.dp, tokens.borderSubtle, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp)
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = year.toString(),
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.padding(bottom = 6.dp)
+            ) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
+                    text = "Milestone Card",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Text(
+                    text = "Your reflection story",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun DaysJournaledRing(
+    progress: JournalProgressDisplay,
+    daysJournaled: Int,
+    daysInPeriod: Int
+) {
+    val ringColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier.size(72.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(72.dp)) {
+                val strokeWidth = 6.5.dp.toPx()
+                val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                drawArc(
+                    color = trackColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = stroke
+                )
+                if (progress.fraction > 0f) {
+                    drawArc(
+                        color = ringColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress.fraction,
+                        useCenter = false,
+                        style = stroke
+                    )
+                }
+            }
+            Text(
+                text = "${progress.percent}%",
+                style = MaterialTheme.typography.labelLarge,
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = "$daysJournaled/$daysInPeriod days",
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = JetBrainsMonoFamily,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * Row using [IntrinsicSize.Max] so paired 2-column bento tiles stay equal height.
+ */
+@Composable
+private fun BentoGridRow(
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun BentoTileSurface(
+    modifier: Modifier = Modifier,
+    elevated: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val tokens = LocalDesignTokens.current
+    val shape = RoundedCornerShape(16.dp)
+    val fill = if (elevated) tokens.cardElevated else tokens.cardContainer
+    val border = if (elevated) tokens.strokeDefault else tokens.strokeSubtle
+
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = fill,
+        border = border,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (tokens.isGlassTheme) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.05f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun BentoStatTile(
+    eyebrow: String,
+    value: String,
+    sublabel: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    badgeContent: (@Composable () -> Unit)? = null
+) {
+    BentoTileSurface(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(13.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = eyebrow,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFamily,
+                    letterSpacing = 0.7.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                BentoIconBadge(
+                    accent = accent,
+                    icon = icon,
+                    badgeContent = badgeContent
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = sublabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun BentoIconBadge(
+    accent: Color,
+    icon: ImageVector? = null,
+    badgeContent: (@Composable () -> Unit)? = null
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (badgeContent != null) {
+            badgeContent()
+        } else if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
