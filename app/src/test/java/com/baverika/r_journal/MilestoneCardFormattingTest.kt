@@ -1,8 +1,10 @@
 package com.baverika.r_journal
 
+import com.baverika.r_journal.data.model.MilestoneStats
 import com.baverika.r_journal.ui.components.calculateJournalProgress
 import com.baverika.r_journal.ui.components.parsePeakWritingDay
 import com.baverika.r_journal.ui.components.parseTopMood
+import com.baverika.r_journal.ui.components.resolveMilestonePersona
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -67,5 +69,24 @@ class MilestoneCardFormattingTest {
         val zeroDays = calculateJournalProgress(daysJournaled = 0, daysInPeriod = 0)
         assertEquals(0f, zeroDays.fraction, 0.0001f)
         assertEquals(0, zeroDays.percent)
+    }
+
+    @Test
+    fun resolveMilestonePersona_classifiesProfilesAccurately() {
+        val empty = resolveMilestonePersona(MilestoneStats(totalWordsWritten = 0, totalDaysJournaled = 0))
+        assertEquals("Fresh Chapter", empty.title)
+
+        val storyteller = resolveMilestonePersona(MilestoneStats(totalWordsWritten = 30_000, totalDaysJournaled = 60))
+        assertEquals("Storyteller", storyteller.title)
+
+        val anchor = resolveMilestonePersona(
+            MilestoneStats(totalWordsWritten = 5_000, totalDaysJournaled = 180, totalDaysInPeriod = 365, longestStreakDays = 25)
+        )
+        assertEquals("Daily Anchor", anchor.title)
+
+        val keeper = resolveMilestonePersona(
+            MilestoneStats(totalWordsWritten = 1_200, totalDaysJournaled = 10, totalImagesAttached = 15, totalAudioNotesRecorded = 8)
+        )
+        assertEquals("Memory Keeper", keeper.title)
     }
 }

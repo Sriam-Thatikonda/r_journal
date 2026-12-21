@@ -107,5 +107,55 @@ class MilestoneCalculatorTest {
         assertEquals(0, stats.totalDaysJournaled)
         assertEquals(365, stats.totalDaysInPeriod)
         assertEquals(0, stats.totalTasksCompleted)
+        assertEquals(0, stats.longestStreakDays)
+        assertEquals(List(12) { 0 }, stats.monthlyWordCounts)
+        assertEquals(true, stats.moodBreakdown.isEmpty())
+    }
+
+    @Test
+    fun calculateCurrentYearStats_computesStreakMonthlyBucketsAndMoodBreakdown() {
+        val targetYear = 2026
+        val entries = listOf(
+            // 3-day consecutive streak in January
+            JournalEntry(
+                dateMillis = dateToMillis(2026, 1, 2),
+                messages = listOf(ChatMessage(id = "a", content = "one two three")),
+                mood = "happy"
+            ),
+            JournalEntry(
+                dateMillis = dateToMillis(2026, 1, 3),
+                messages = listOf(ChatMessage(id = "b", content = "four five")),
+                mood = "happy"
+            ),
+            JournalEntry(
+                dateMillis = dateToMillis(2026, 1, 4),
+                messages = listOf(ChatMessage(id = "c", content = "six")),
+                mood = "calm"
+            ),
+            // Separate 2-day streak in July
+            JournalEntry(
+                dateMillis = dateToMillis(2026, 7, 10),
+                messages = listOf(ChatMessage(id = "d", content = "summer reflection entry here")),
+                mood = "grateful"
+            ),
+            JournalEntry(
+                dateMillis = dateToMillis(2026, 7, 11),
+                messages = listOf(ChatMessage(id = "e", content = "another day")),
+                mood = "happy"
+            )
+        )
+
+        val stats = MilestoneCalculator.calculateCurrentYearStats(entries, emptyList(), targetYear)
+
+        assertEquals(3, stats.longestStreakDays)
+        assertEquals(12, stats.monthlyWordCounts.size)
+        assertEquals(6, stats.monthlyWordCounts[0]) // Jan: 3 + 2 + 1
+        assertEquals(6, stats.monthlyWordCounts[6]) // Jul: 4 + 2
+        assertEquals(0, stats.monthlyWordCounts[2]) // Mar: 0
+
+        assertEquals(3, stats.moodBreakdown.size)
+        assertEquals("happy", stats.moodBreakdown[0].moodId)
+        assertEquals(3, stats.moodBreakdown[0].count)
+        assertEquals(60, stats.moodBreakdown[0].percent)
     }
 }

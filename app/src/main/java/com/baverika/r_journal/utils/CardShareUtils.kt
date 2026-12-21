@@ -1,9 +1,13 @@
 package com.baverika.r_journal.utils
 
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +84,59 @@ object CardShareUtils {
         } catch (e: Exception) {
             ExternalLauncherGuard.clear()
             Toast.makeText(context, "Unable to open share sheet", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * Saves a rendered card bitmap as a PNG in the user's Pictures/R-Journal gallery folder.
+     * Uses scoped MediaStore on Android 10+ (no runtime storage permission required).
+     */
+    suspend fun saveBitmapToGallery(
+        context: Context,
+        bitmap: Bitmap,
+        fileNamePrefix: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        val safePrefix = fileNamePrefix.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val fileName = "${safePrefix}_${System.currentTimeMillis()}.png"
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/R-Journal")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return@withContext false
+
+                resolver.openOutputStream(uri)?.use { stream ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                        resolver.delete(uri, null, null)
+                        return@withContext false
+                    }
+                } ?: run {
+                    resolver.delete(uri, null, null)
+                    return@withContext false
+                }
+
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } else {
+                val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+                    ?: return@withContext false
+                val targetDir = File(baseDir, "R-Journal").apply { if (!exists()) mkdirs() }
+                val targetFile = File(targetDir, fileName)
+                FileOutputStream(targetFile).use { stream ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                }
+                true
+            }
+        } catch (e: Exception) {
+            false
         }
     }
 }

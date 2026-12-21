@@ -3,6 +3,7 @@ package com.baverika.r_journal.utils
 import com.baverika.r_journal.data.local.entity.JournalEntry
 import com.baverika.r_journal.data.local.entity.Task
 import com.baverika.r_journal.data.model.MilestoneStats
+import com.baverika.r_journal.data.model.MoodSlice
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -63,15 +64,19 @@ object MilestoneCalculator {
         val dateFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 
         val uniqueJournaledDays = mutableSetOf<String>()
+        val uniqueJournaledDates = mutableSetOf<LocalDate>()
+        val monthlyWords = IntArray(12)
         val moodCounts = mutableMapOf<String, Int>()
 
         for (entry in currentYearEntries) {
+            val entryLocalDate = Instant.ofEpochMilli(entry.dateMillis)
+                .atZone(zoneId)
+                .toLocalDate()
             val hasMessages = entry.messages.isNotEmpty() || entry.imageUris.isNotEmpty()
             if (hasMessages) {
-                val dateStr = Instant.ofEpochMilli(entry.dateMillis)
-                    .atZone(zoneId)
-                    .format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+                val dateStr = entryLocalDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
                 uniqueJournaledDays.add(dateStr)
+                uniqueJournaledDates.add(entryLocalDate)
             }
 
             // Entry-level images
@@ -91,6 +96,8 @@ object MilestoneCalculator {
                 }
             }
             grandTotalWords += entryWords
+            val monthIdx = (entryLocalDate.monthValue - 1).coerceIn(0, 11)
+            monthlyWords[monthIdx] += entryWords
 
             if (entryWords > peakWordCount) {
                 peakWordCount = entryWords
@@ -121,16 +128,36 @@ object MilestoneCalculator {
             "No active writing day"
         }
 
-        // 4. Top Mood
+        // 4. Top Mood & Breakdown
+        val totalMoodLogs = moodCounts.values.sum()
         val topMoodStr = if (moodCounts.isNotEmpty()) {
             val (bestMood, count) = moodCounts.maxByOrNull { it.value }!!
-            val totalMoodLogs = moodCounts.values.sum()
             val pct = if (totalMoodLogs > 0) (count * 100) / totalMoodLogs else 0
             val capitalizedMood = bestMood.replaceFirstChar { it.uppercase() }
             "$capitalizedMood ($pct% of logs)"
         } else {
             "No mood logged"
         }
+
+        val moodBreakdown = if (totalMoodLogs > 0) {
+            moodCounts.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .take(4)
+                .map { (rawMood, count) ->
+                    val label = rawMood.replaceFirstChar { it.uppercase() }
+                    MoodSlice(
+                        moodId = rawMood.lowercase(Locale.getDefault()),
+                        label = label,
+                        count = count,
+                        percent = ((count * 100) / totalMoodLogs).coerceIn(0, 100)
+                    )
+                }
+        } else {
+            emptyList()
+        }
+
+        // 5. Longest writing streak (consecutive calendar days)
+        val longestStreak = calculateLongestStreak(uniqueJournaledDates)
 
         return MilestoneStats(
             year = targetYear,
@@ -141,8 +168,27 @@ object MilestoneCalculator {
             totalDaysJournaled = uniqueJournaledDays.size,
             totalDaysInPeriod = daysInYear,
             totalImagesAttached = grandTotalImages,
-            totalAudioNotesRecorded = grandTotalAudioNotes
+            totalAudioNotesRecorded = grandTotalAudioNotes,
+            longestStreakDays = longestStreak,
+            monthlyWordCounts = monthlyWords.toList(),
+            moodBreakdown = moodBreakdown
         )
+    }
+
+    private fun calculateLongestStreak(dates: Set<LocalDate>): Int {
+        if (dates.isEmpty()) return 0
+        val sorted = dates.sorted()
+        var best = 1
+        var current = 1
+        for (i in 1 until sorted.size) {
+            if (sorted[i] == sorted[i - 1].plusDays(1)) {
+                current++
+                if (current > best) best = current
+            } else {
+                current = 1
+            }
+        }
+        return best
     }
 
     /**
