@@ -900,6 +900,12 @@ fun PremiumDrawerContent(
             onClick = { onScreenSelected("life_trackers") }
         )
         PremiumDrawerItem(
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            label = "Reading Tracker",
+            isSelected = currentRoute == "reading_tracker",
+            onClick = { onScreenSelected("reading_tracker") }
+        )
+        PremiumDrawerItem(
             icon = Icons.Filled.FormatQuote,
             label = "Quotes",
             isSelected = currentRoute == "quotes",
