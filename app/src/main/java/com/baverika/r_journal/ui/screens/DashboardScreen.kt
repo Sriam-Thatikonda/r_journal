@@ -424,6 +424,15 @@ fun DashboardScreen(
                     badge = "Milestones",
                     onClick = { onNavigate("life_trackers") }
                 )
+
+                // Reading Tracker Card
+                DeepDiveActionCard(
+                    title = "Reading Tracker",
+                    subtitle = "Track books, reading dates, history & yearly stats",
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    badge = "Books",
+                    onClick = { onNavigate("reading_tracker") }
+                )
             }
         }
 

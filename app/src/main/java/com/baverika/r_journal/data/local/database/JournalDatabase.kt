@@ -36,9 +36,11 @@ import com.baverika.r_journal.utils.ChallengeTypeConverters
         TrackerHistory::class,
         StopwatchSession::class,
         StopwatchLap::class,
-        StopwatchActiveState::class
+        StopwatchActiveState::class,
+        BookEntity::class,
+        ReadingAttemptEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 @TypeConverters(Converters::class, ChallengeTypeConverters::class)
@@ -57,6 +59,7 @@ abstract class JournalDatabase : RoomDatabase() {
     abstract fun cravingLogDao(): CravingLogDao
     abstract fun trackerDao(): TrackerDao
     abstract fun stopwatchDao(): StopwatchDao
+    abstract fun readingDao(): ReadingDao
 
     companion object {
         @Volatile
@@ -411,6 +414,32 @@ abstract class JournalDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `books` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `author` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `reading_attempts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `bookId` INTEGER NOT NULL,
+                        `startDate` INTEGER NOT NULL,
+                        `completionDate` INTEGER,
+                        `status` TEXT NOT NULL,
+                        FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_attempts_bookId` ON `reading_attempts` (`bookId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reading_attempts_status_completionDate` ON `reading_attempts` (`status`, `completionDate`)")
+            }
+        }
+
         fun getDatabase(context: Context): JournalDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -422,7 +451,7 @@ abstract class JournalDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
-                    MIGRATION_17_18, MIGRATION_18_19
+                    MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
                 ).build()
                 INSTANCE = instance
                 instance

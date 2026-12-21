@@ -214,5 +214,19 @@ class Converters {
     fun toStopwatchSessionStatus(value: String): com.baverika.r_journal.data.local.entity.StopwatchSessionStatus {
         return com.baverika.r_journal.data.local.entity.StopwatchSessionStatus.fromString(value)
     }
+
+    @TypeConverter
+    fun fromReadingStatus(status: com.baverika.r_journal.data.local.entity.ReadingStatus): String {
+        return status.name
+    }
+
+    @TypeConverter
+    fun toReadingStatus(value: String): com.baverika.r_journal.data.local.entity.ReadingStatus {
+        return try {
+            com.baverika.r_journal.data.local.entity.ReadingStatus.valueOf(value)
+        } catch (_: Exception) {
+            com.baverika.r_journal.data.local.entity.ReadingStatus.READING
+        }
+    }
 }
 

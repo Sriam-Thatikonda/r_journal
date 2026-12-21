@@ -1242,6 +1242,44 @@ fun MainApp(
                             navController = navController
                         )
                     }
+
+                    composable("reading_tracker") {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val readingRepo = remember {
+                            com.baverika.r_journal.repository.ReadingRepository(
+                                com.baverika.r_journal.data.local.database.JournalDatabase.getDatabase(context).readingDao()
+                            )
+                        }
+                        val readingViewModel: com.baverika.r_journal.ui.viewmodel.ReadingViewModel = viewModel(
+                            factory = com.baverika.r_journal.ui.viewmodel.ReadingViewModelFactory(readingRepo)
+                        )
+                        com.baverika.r_journal.ui.screens.ReadingTrackerScreen(
+                            viewModel = readingViewModel,
+                            onBack = { navController.popBackStack() },
+                            onBookClick = { bookId -> navController.navigate("book_details/$bookId") }
+                        )
+                    }
+
+                    composable(
+                        "book_details/{bookId}",
+                        arguments = listOf(androidx.navigation.navArgument("bookId") { type = androidx.navigation.NavType.LongType })
+                    ) { backStackEntry ->
+                        val bookId = backStackEntry.arguments?.getLong("bookId") ?: return@composable
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val readingRepo = remember {
+                            com.baverika.r_journal.repository.ReadingRepository(
+                                com.baverika.r_journal.data.local.database.JournalDatabase.getDatabase(context).readingDao()
+                            )
+                        }
+                        val readingViewModel: com.baverika.r_journal.ui.viewmodel.ReadingViewModel = viewModel(
+                            factory = com.baverika.r_journal.ui.viewmodel.ReadingViewModelFactory(readingRepo)
+                        )
+                        com.baverika.r_journal.ui.screens.BookDetailsScreen(
+                            bookId = bookId,
+                            viewModel = readingViewModel,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
 
                 if (showBirthdayEasterEgg) {
