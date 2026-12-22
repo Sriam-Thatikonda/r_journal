@@ -468,6 +468,8 @@ fun MainApp(
             currentRoute == "calendar" -> "Calendar"
             currentRoute == "events" -> "Special Dates"
             currentRoute == "life_trackers" -> "Life Milestones"
+            currentRoute == "reading_tracker" -> "Reading Tracker"
+            currentRoute?.startsWith("book_details") == true -> "Book Details"
             currentRoute == "trackers" -> "Trackers"
             currentRoute == "craving_quest" -> "Craving Quest"
             currentRoute == "challenges" -> "Challenges"
@@ -1286,6 +1288,25 @@ fun MainApp(
                     com.baverika.r_journal.ui.components.BirthdayEasterEggOverlay(
                         age = userAge,
                         onFinished = { mainViewModel.markBirthdayShown() }
+                    )
+                }
+
+                var showAssistantSheet by remember { mutableStateOf(false) }
+                if (showAssistantSheet) {
+                    val assistantContext = androidx.compose.ui.platform.LocalContext.current
+                    val assistantDb = remember {
+                        com.baverika.r_journal.data.local.database.JournalDatabase.getDatabase(assistantContext)
+                    }
+                    val assistantVm: com.baverika.r_journal.ui.viewmodel.AssistantViewModel = viewModel(
+                        factory = com.baverika.r_journal.ui.viewmodel.AssistantViewModelFactory(
+                            taskRepository = com.baverika.r_journal.repository.TaskRepository(assistantDb.taskDao()),
+                            journalRepository = com.baverika.r_journal.repository.JournalRepository(assistantDb.journalDao()),
+                            speechEngine = com.baverika.r_journal.assistant.OnDeviceSystemSpeechEngine(assistantContext.applicationContext)
+                        )
+                    )
+                    com.baverika.r_journal.ui.components.AssistantBottomSheet(
+                        viewModel = assistantVm,
+                        onDismiss = { showAssistantSheet = false }
                     )
                 }
             }
