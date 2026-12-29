@@ -49,7 +49,9 @@ object ExportUtils {
         mineEntry: JournalEntry? = null,
         vaultPassphrase: String? = null,
         stopwatchSessions: List<com.baverika.r_journal.data.local.entity.StopwatchSession> = emptyList(),
-        stopwatchLaps: List<com.baverika.r_journal.data.local.entity.StopwatchLap> = emptyList()
+        stopwatchLaps: List<com.baverika.r_journal.data.local.entity.StopwatchLap> = emptyList(),
+        books: List<com.baverika.r_journal.data.local.entity.BookEntity> = emptyList(),
+        readingAttempts: List<com.baverika.r_journal.data.local.entity.ReadingAttemptEntity> = emptyList()
     ): Pair<Boolean, String?> {
         return try {
             val timestamp = LocalDateTime.now()
@@ -301,6 +303,20 @@ object ExportUtils {
                     zos.closeEntry()
                 }
 
+                // Export Reading Tracker Books (JSON)
+                if (books.isNotEmpty()) {
+                    zos.putNextEntry(ZipEntry("data/books.json"))
+                    zos.write(gson.toJson(books).toByteArray())
+                    zos.closeEntry()
+                }
+
+                // Export Reading Tracker Attempts (JSON)
+                if (readingAttempts.isNotEmpty()) {
+                    zos.putNextEntry(ZipEntry("data/reading_attempts.json"))
+                    zos.write(gson.toJson(readingAttempts).toByteArray())
+                    zos.closeEntry()
+                }
+
                 // Add a README file
                 val readme = buildReadme(
                     journals.size,
@@ -316,7 +332,9 @@ object ExportUtils {
                     challenges.size,
                     stopwatchSessions.size,
                     stopwatchLaps.size,
-                    isVaultEncrypted
+                    isVaultEncrypted,
+                    books.size,
+                    readingAttempts.size
                 )
                 zos.putNextEntry(ZipEntry("README.txt"))
                 zos.write(readme.toByteArray())
@@ -435,7 +453,9 @@ object ExportUtils {
         challengeCount: Int,
         stopwatchSessionCount: Int,
         stopwatchLapCount: Int,
-        isVaultEncrypted: Boolean
+        isVaultEncrypted: Boolean,
+        bookCount: Int = 0,
+        readingAttemptCount: Int = 0
     ): String {
         val vaultNote = if (isVaultEncrypted) {
             "Encrypted with backup passphrase (passwords.enc.json)"
@@ -464,6 +484,7 @@ object ExportUtils {
             - $trackerHistoryCount tracker history records
             - $challengeCount challenges
             - $stopwatchSessionCount stopwatch sessions ($stopwatchLapCount laps)
+            - $bookCount books ($readingAttemptCount reading attempts)
             - $eventCount special dates/events
             - $passwordCount passwords ($vaultNote)
             
@@ -482,6 +503,8 @@ object ExportUtils {
               challenges.json       - All challenges in JSON format
               stopwatch_sessions.json - All completed stopwatch sessions in JSON format
               stopwatch_laps.json   - All stopwatch laps in JSON format
+              books.json            - All Reading Tracker books in JSON format
+              reading_attempts.json - All Reading Tracker attempts in JSON format
               events.json           - All special dates/events in JSON format
               $vaultFileLine
             /images

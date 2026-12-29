@@ -50,6 +50,35 @@ interface ReadingDao {
     @Update
     suspend fun updateAttempt(attempt: ReadingAttemptEntity)
 
+    @Query("SELECT * FROM books ORDER BY createdAt DESC, id DESC")
+    suspend fun getAllBooksSync(): List<BookEntity>
+
+    @Query("SELECT * FROM reading_attempts ORDER BY id ASC")
+    suspend fun getAllAttemptsSync(): List<ReadingAttemptEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBooks(books: List<BookEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAttempts(attempts: List<ReadingAttemptEntity>)
+
+    @Transaction
+    suspend fun importBooksAndAttempts(
+        books: List<BookEntity>,
+        attempts: List<ReadingAttemptEntity>
+    ) {
+        if (books.isNotEmpty()) {
+            insertBooks(books)
+        }
+        if (attempts.isNotEmpty()) {
+            val validBookIds = books.map { it.id }.toSet()
+            val safeAttempts = attempts.filter { it.bookId in validBookIds }
+            if (safeAttempts.isNotEmpty()) {
+                insertAttempts(safeAttempts)
+            }
+        }
+    }
+
     @Transaction
     suspend fun insertBookWithInitialAttempt(book: BookEntity, startDate: Long): Long {
         val bookId = insertBook(book)

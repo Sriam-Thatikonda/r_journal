@@ -131,6 +131,17 @@ class ReadingRepository(private val readingDao: ReadingDao) {
         readingDao.deleteBook(book)
     }
 
+    suspend fun getAllBooksSync(): List<BookEntity> = readingDao.getAllBooksSync()
+
+    suspend fun getAllAttemptsSync(): List<ReadingAttemptEntity> = readingDao.getAllAttemptsSync()
+
+    suspend fun importBooksAndAttempts(
+        books: List<BookEntity>,
+        attempts: List<ReadingAttemptEntity>
+    ) {
+        readingDao.importBooksAndAttempts(books, attempts)
+    }
+
     companion object {
         fun validateCompletionDate(
             startDate: LocalDate,

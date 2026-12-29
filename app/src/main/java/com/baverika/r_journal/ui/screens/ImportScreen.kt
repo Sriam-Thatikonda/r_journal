@@ -43,7 +43,8 @@ fun ImportScreen(
     passwordRepo: PasswordRepository,
     trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
     challengeRepo: com.baverika.r_journal.repository.ChallengeRepository,
-    stopwatchRepo: com.baverika.r_journal.repository.StopwatchRepository
+    stopwatchRepo: com.baverika.r_journal.repository.StopwatchRepository,
+    readingRepo: com.baverika.r_journal.repository.ReadingRepository
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -75,6 +76,7 @@ fun ImportScreen(
             trackerRepo = trackerRepo,
             challengeRepo = challengeRepo,
             stopwatchRepo = stopwatchRepo,
+            readingRepo = readingRepo,
             coroutineScope = scope,
             vaultPassphrase = vaultPassphrase
         ) { success, message ->

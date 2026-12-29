@@ -433,15 +433,6 @@ fun DashboardScreen(
                     badge = "Books",
                     onClick = { onNavigate("reading_tracker") }
                 )
-
-                // Offline Assistant Card
-                DeepDiveActionCard(
-                    title = "Offline Assistant",
-                    subtitle = "Voice & text commands for tasks and habits (English & Telugu)",
-                    icon = Icons.Default.Mic,
-                    badge = "Offline",
-                    onClick = { onNavigate("assistant") }
-                )
             }
         }
 

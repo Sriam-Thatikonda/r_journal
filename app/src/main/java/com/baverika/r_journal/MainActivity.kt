@@ -219,6 +219,9 @@ class MainActivity : FragmentActivity() {
         // Challenge Tracker repository
         val challengeRepo = ChallengeRepository(db.challengeDao())
 
+        // Reading Tracker repository
+        val readingRepo = com.baverika.r_journal.repository.ReadingRepository(db.readingDao())
+
         // Stopwatch repository (shared singleton so app & home-screen widget stay synchronized)
         val localStopwatchRepo = StopwatchRepository.getInstance(this)
         stopwatchRepo = localStopwatchRepo
@@ -290,6 +293,7 @@ class MainActivity : FragmentActivity() {
                             trackerRepo = trackerRepo,
                             cravingRepo = cravingRepo,
                             challengeRepo = challengeRepo,
+                            readingRepo = readingRepo,
                             stopwatchRepo = localStopwatchRepo,
                             settingsRepo = settingsRepo,
                             initialRoute = initialRoute,
@@ -342,6 +346,7 @@ fun MainApp(
     trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
     cravingRepo: CravingQuestRepository,
     challengeRepo: ChallengeRepository,
+    readingRepo: com.baverika.r_journal.repository.ReadingRepository,
     stopwatchRepo: StopwatchRepository,
     settingsRepo: SettingsRepository = SettingsRepository(LocalContext.current),
     initialRoute: String = "archive",
@@ -840,6 +845,7 @@ fun MainApp(
                             trackerRepo = trackerRepo,
                             challengeRepo = challengeRepo,
                             stopwatchRepo = stopwatchRepo,
+                            readingRepo = readingRepo,
                             context = context
                         )
                     }
@@ -856,7 +862,8 @@ fun MainApp(
                             passwordRepo = passwordRepo,
                             trackerRepo = trackerRepo,
                             challengeRepo = challengeRepo,
-                            stopwatchRepo = stopwatchRepo
+                            stopwatchRepo = stopwatchRepo,
+                            readingRepo = readingRepo
                         )
                     }
 
@@ -1288,25 +1295,6 @@ fun MainApp(
                     com.baverika.r_journal.ui.components.BirthdayEasterEggOverlay(
                         age = userAge,
                         onFinished = { mainViewModel.markBirthdayShown() }
-                    )
-                }
-
-                var showAssistantSheet by remember { mutableStateOf(false) }
-                if (showAssistantSheet) {
-                    val assistantContext = androidx.compose.ui.platform.LocalContext.current
-                    val assistantDb = remember {
-                        com.baverika.r_journal.data.local.database.JournalDatabase.getDatabase(assistantContext)
-                    }
-                    val assistantVm: com.baverika.r_journal.ui.viewmodel.AssistantViewModel = viewModel(
-                        factory = com.baverika.r_journal.ui.viewmodel.AssistantViewModelFactory(
-                            taskRepository = com.baverika.r_journal.repository.TaskRepository(assistantDb.taskDao()),
-                            journalRepository = com.baverika.r_journal.repository.JournalRepository(assistantDb.journalDao()),
-                            speechEngine = com.baverika.r_journal.assistant.OnDeviceSystemSpeechEngine(assistantContext.applicationContext)
-                        )
-                    )
-                    com.baverika.r_journal.ui.components.AssistantBottomSheet(
-                        viewModel = assistantVm,
-                        onDismiss = { showAssistantSheet = false }
                     )
                 }
             }

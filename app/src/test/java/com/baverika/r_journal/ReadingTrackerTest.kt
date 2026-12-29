@@ -200,6 +200,38 @@ class ReadingTrackerTest {
         assertNull(stats.longestDurationDays)
     }
 
+    @Test
+    fun `importBooksAndAttempts imports valid records and skips orphaned attempts`() = runBlocking {
+        val booksToImport = listOf(
+            BookEntity(id = 10L, title = "Dune", author = "Frank Herbert", createdAt = 1000L),
+            BookEntity(id = 20L, title = "1984", author = "George Orwell", createdAt = 2000L)
+        )
+        val attemptsToImport = listOf(
+            ReadingAttemptEntity(
+                id = 100L,
+                bookId = 10L,
+                startDate = LocalDate.of(2026, 1, 1).toEpochDay(),
+                completionDate = LocalDate.of(2026, 1, 15).toEpochDay(),
+                status = ReadingStatus.COMPLETED
+            ),
+            ReadingAttemptEntity(
+                id = 101L,
+                bookId = 999L, // Orphaned attempt referencing missing book
+                startDate = LocalDate.of(2026, 2, 1).toEpochDay(),
+                completionDate = null,
+                status = ReadingStatus.READING
+            )
+        )
+
+        repository.importBooksAndAttempts(booksToImport, attemptsToImport)
+
+        val importedBooks = repository.getAllBooksSync()
+        val importedAttempts = repository.getAllAttemptsSync()
+        assertEquals(2, importedBooks.size)
+        assertEquals(1, importedAttempts.size)
+        assertEquals(10L, importedAttempts[0].bookId)
+    }
+
     private class FakeReadingDao : ReadingDao {
         private var nextBookId = 1L
         private var nextAttemptId = 1L
@@ -235,6 +267,26 @@ class ReadingTrackerTest {
 
         override suspend fun getAttemptById(attemptId: Long): ReadingAttemptEntity? =
             attempts.firstOrNull { it.id == attemptId }
+
+        override suspend fun getAllBooksSync(): List<BookEntity> = books.toList()
+
+        override suspend fun getAllAttemptsSync(): List<ReadingAttemptEntity> = attempts.toList()
+
+        override suspend fun insertBooks(books: List<BookEntity>) {
+            books.forEach { incoming ->
+                val idx = this.books.indexOfFirst { it.id == incoming.id }
+                if (idx >= 0) this.books[idx] = incoming else this.books.add(incoming)
+            }
+            emit()
+        }
+
+        override suspend fun insertAttempts(attempts: List<ReadingAttemptEntity>) {
+            attempts.forEach { incoming ->
+                val idx = this.attempts.indexOfFirst { it.id == incoming.id }
+                if (idx >= 0) this.attempts[idx] = incoming else this.attempts.add(incoming)
+            }
+            emit()
+        }
 
         override suspend fun insertBook(book: BookEntity): Long {
             val id = nextBookId++

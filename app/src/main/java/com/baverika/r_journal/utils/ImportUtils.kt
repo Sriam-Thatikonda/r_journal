@@ -60,6 +60,7 @@ object ImportUtils {
         trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
         challengeRepo: com.baverika.r_journal.repository.ChallengeRepository,
         stopwatchRepo: com.baverika.r_journal.repository.StopwatchRepository? = null,
+        readingRepo: com.baverika.r_journal.repository.ReadingRepository? = null,
         coroutineScope: CoroutineScope,
         vaultPassphrase: String? = null,
         onResult: (Boolean, String) -> Unit
@@ -81,6 +82,7 @@ object ImportUtils {
                         trackerRepo,
                         challengeRepo,
                         stopwatchRepo,
+                        readingRepo,
                         vaultPassphrase,
                         onResult
                     )
@@ -106,6 +108,7 @@ object ImportUtils {
         trackerRepo: com.baverika.r_journal.repository.TrackerRepository,
         challengeRepo: com.baverika.r_journal.repository.ChallengeRepository,
         stopwatchRepo: com.baverika.r_journal.repository.StopwatchRepository? = null,
+        readingRepo: com.baverika.r_journal.repository.ReadingRepository? = null,
         vaultPassphrase: String?,
         onResult: (Boolean, String) -> Unit
     ) {
@@ -122,6 +125,8 @@ object ImportUtils {
             var countersCount = 0
             var challengeCount = 0
             var stopwatchCount = 0
+            var bookCount = 0
+            var readingAttemptCount = 0
 
             // Temporary storage for image files
             val tempImagesDir = File(context.cacheDir, "import_temp_images").apply { mkdirs() }
@@ -420,15 +425,43 @@ object ImportUtils {
                 }
             }
 
+            // 15. Reading Tracker Books & Attempts (FK-safe transactional import)
+            if (readingRepo != null) {
+                val booksJson = jsonPayloads.entries.firstOrNull { it.key.endsWith("books.json") }?.value
+                val attemptsJson = jsonPayloads.entries.firstOrNull { it.key.endsWith("reading_attempts.json") }?.value
+                if (booksJson != null) {
+                    try {
+                        val books = gson.fromJson(
+                            booksJson,
+                            Array<com.baverika.r_journal.data.local.entity.BookEntity>::class.java
+                        ).toList()
+                        val attempts = if (attemptsJson != null) {
+                            gson.fromJson(
+                                attemptsJson,
+                                Array<com.baverika.r_journal.data.local.entity.ReadingAttemptEntity>::class.java
+                            ).toList()
+                        } else {
+                            emptyList()
+                        }
+                        readingRepo.importBooksAndAttempts(books, attempts)
+                        bookCount = books.size
+                        readingAttemptCount = attempts.size
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+
             // Clean up temp files
             tempImagesDir.deleteRecursively()
 
             val mineMsg = if (mineCount > 0) ", $mineCount mine messages" else ""
             val stopwatchMsg = if (stopwatchCount > 0) ", $stopwatchCount stopwatch sessions" else ""
+            val readingMsg = if (bookCount > 0) ", $bookCount books ($readingAttemptCount attempts)" else ""
             val vaultNote = if (vaultImportError != null) "\n\nNote: $vaultImportError" else ""
             onResult(
                 true,
-                "Imported: $journalCount journals$mineMsg, $quickNoteCount notes, $taskCount tasks, $habitCount habits, $quoteCount quotes, $trackerCount life trackers, $countersCount trackers, $challengeCount challenges$stopwatchMsg, $eventCount events, $passwordCount passwords$vaultNote"
+                "Imported: $journalCount journals$mineMsg, $quickNoteCount notes, $taskCount tasks, $habitCount habits, $quoteCount quotes, $trackerCount life trackers, $countersCount trackers, $challengeCount challenges$stopwatchMsg$readingMsg, $eventCount events, $passwordCount passwords$vaultNote"
             )
         } catch (e: Exception) {
             e.printStackTrace()
