@@ -141,19 +141,19 @@ fun ExportScreen(
     val writingItems = listOf(
         ExportModuleItem(Icons.AutoMirrored.Filled.MenuBook, "Journals", journals.size, exportJournals) { exportJournals = !exportJournals },
         ExportModuleItem(Icons.Default.Psychology, "Mine", mineMessageCount, exportMine) { exportMine = !exportMine },
-        ExportModuleItem(Icons.Default.Description, "Quick Notes", notes.size, exportNotes) { exportNotes = !exportNotes },
+        ExportModuleItem(Icons.Default.Description, "Notes", notes.size, exportNotes) { exportNotes = !exportNotes },
         ExportModuleItem(Icons.Default.FormatQuote, "Quotes", quotes.size, exportQuotes) { exportQuotes = !exportQuotes }
     )
 
     val trackingItems = listOf(
         ExportModuleItem(Icons.Default.CheckBox, "Tasks", tasks.size, exportTasks) { exportTasks = !exportTasks },
         ExportModuleItem(Icons.Default.LocalFireDepartment, "Habits", habits.size, exportHabits) { exportHabits = !exportHabits },
-        ExportModuleItem(Icons.Default.AutoStories, "Reading Tracker", booksWithAttempts.size, exportReading) { exportReading = !exportReading },
-        ExportModuleItem(Icons.Default.HourglassBottom, "Life Milestones", lifeTrackers.size, exportLifeTrackers) { exportLifeTrackers = !exportLifeTrackers },
+        ExportModuleItem(Icons.Default.AutoStories, "Reading", booksWithAttempts.size, exportReading) { exportReading = !exportReading },
+        ExportModuleItem(Icons.Default.HourglassBottom, "Milestones", lifeTrackers.size, exportLifeTrackers) { exportLifeTrackers = !exportLifeTrackers },
         ExportModuleItem(Icons.Default.BarChart, "Trackers", trackers.size, exportTrackers) { exportTrackers = !exportTrackers },
         ExportModuleItem(Icons.Default.EmojiEvents, "Challenges", challenges.size, exportChallenges) { exportChallenges = !exportChallenges },
         ExportModuleItem(Icons.Default.Timer, "Stopwatch", stopwatchSessions.size, exportStopwatch) { exportStopwatch = !exportStopwatch },
-        ExportModuleItem(Icons.Default.Event, "Special Dates", events.size, exportEvents) { exportEvents = !exportEvents }
+        ExportModuleItem(Icons.Default.Event, "Events", events.size, exportEvents) { exportEvents = !exportEvents }
     )
 
     val sensitiveItems = listOf(
@@ -162,7 +162,7 @@ fun ExportScreen(
             title = "Password Vault",
             count = passwords.size,
             isSelected = exportPasswords,
-            subtitle = "Passphrase encryption prompted on export",
+            subtitle = "Passphrase prompt on export",
             onToggle = { exportPasswords = !exportPasswords }
         )
     )
@@ -326,9 +326,9 @@ fun ExportScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         BackupStatusCard(
                             lastBackupTimestamp = lastBackupTimestamp,
@@ -354,7 +354,8 @@ fun ExportScreen(
                             )
                             TextButton(
                                 onClick = toggleAllActive,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp)
                             ) {
                                 Text(
                                     text = if (allActiveSelected) "Deselect All" else "Select All",
@@ -365,8 +366,8 @@ fun ExportScreen(
                         }
 
                         if (selectedFormat == ExportFormat.ZIP) {
-                            ExportGroupCard(title = "Writing", items = writingItems)
-                            ExportGroupCard(title = "Tracking & Reading", items = trackingItems)
+                            CompactExportGroupGrid(title = "Writing", items = writingItems)
+                            CompactExportGroupGrid(title = "Tracking & Reading", items = trackingItems)
                             ExportGroupCard(title = "Sensitive", items = sensitiveItems)
                         } else {
                             ExportGroupCard(title = "Include in PDF", items = pdfItems)
@@ -390,8 +391,6 @@ fun ExportScreen(
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
                     }
 
                     // Sticky bottom export bar
@@ -403,8 +402,8 @@ fun ExportScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -446,7 +445,7 @@ fun ExportScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
+                                    .height(46.dp)
                             ) {
                                 Icon(
                                     imageVector = if (selectedFormat == ExportFormat.ZIP) Icons.Default.Upload else Icons.Default.PictureAsPdf,
@@ -554,13 +553,13 @@ private fun BackupStatusCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(
                         if (hasBackedUp) {
@@ -584,13 +583,13 @@ private fun BackupStatusCard(
                     imageVector = if (hasBackedUp) Icons.Default.Shield else Icons.Default.Flag,
                     contentDescription = null,
                     tint = if (hasBackedUp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = if (hasBackedUp) "Last backup: $statusText" else "No backups yet",
@@ -600,8 +599,8 @@ private fun BackupStatusCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$selectedModuleCount modules ready · $totalSelectedRecords records",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "$selectedModuleCount modules · $totalSelectedRecords records",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -687,6 +686,122 @@ private fun FormatOptionChip(
                 color = contentColor,
                 maxLines = 1
             )
+        }
+    }
+}
+
+@Composable
+private fun CompactExportGroupGrid(
+    title: String,
+    items: List<ExportModuleItem>
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        CompactExportModuleChip(
+                            item = item,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactExportModuleChip(
+    item: ExportModuleItem,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalDesignTokens.current
+    val bgColor = if (item.isSelected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+    } else {
+        tokens.cardContainer
+    }
+    val borderStroke = if (item.isSelected) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+    } else {
+        tokens.strokeSubtle
+    }
+    val iconTint = if (item.isSelected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    }
+
+    Surface(
+        onClick = item.onToggle,
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = borderStroke,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (item.isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (item.isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = item.count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (item.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(if (item.isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .border(
+                        width = 1.5.dp,
+                        color = if (item.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (item.isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
         }
     }
 }
