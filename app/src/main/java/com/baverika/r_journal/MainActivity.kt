@@ -1242,7 +1242,7 @@ fun MainApp(
                     composable(
                         "challenge_detail/{challengeId}",
                         arguments = listOf(androidx.navigation.navArgument("challengeId") { type = androidx.navigation.NavType.LongType })
-                    ) { backStackEntry ->
+                    ) { _ ->
                         val viewModel: com.baverika.r_journal.ui.challenge.viewmodel.ChallengeDetailViewModel = viewModel(
                             factory = com.baverika.r_journal.ui.challenge.viewmodel.ChallengeViewModelFactory(challengeRepo)
                         )
@@ -1253,12 +1253,6 @@ fun MainApp(
                     }
 
                     composable("reading_tracker") {
-                        val context = androidx.compose.ui.platform.LocalContext.current
-                        val readingRepo = remember {
-                            com.baverika.r_journal.repository.ReadingRepository(
-                                com.baverika.r_journal.data.local.database.JournalDatabase.getDatabase(context).readingDao()
-                            )
-                        }
                         val readingViewModel: com.baverika.r_journal.ui.viewmodel.ReadingViewModel = viewModel(
                             factory = com.baverika.r_journal.ui.viewmodel.ReadingViewModelFactory(readingRepo)
                         )
@@ -1274,12 +1268,6 @@ fun MainApp(
                         arguments = listOf(androidx.navigation.navArgument("bookId") { type = androidx.navigation.NavType.LongType })
                     ) { backStackEntry ->
                         val bookId = backStackEntry.arguments?.getLong("bookId") ?: return@composable
-                        val context = androidx.compose.ui.platform.LocalContext.current
-                        val readingRepo = remember {
-                            com.baverika.r_journal.repository.ReadingRepository(
-                                com.baverika.r_journal.data.local.database.JournalDatabase.getDatabase(context).readingDao()
-                            )
-                        }
                         val readingViewModel: com.baverika.r_journal.ui.viewmodel.ReadingViewModel = viewModel(
                             factory = com.baverika.r_journal.ui.viewmodel.ReadingViewModelFactory(readingRepo)
                         )

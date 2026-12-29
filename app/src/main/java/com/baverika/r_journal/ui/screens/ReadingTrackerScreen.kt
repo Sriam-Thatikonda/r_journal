@@ -56,7 +56,7 @@ internal fun formatEpochDay(epochDay: Long): String =
 @Composable
 fun ReadingTrackerScreen(
     viewModel: ReadingViewModel,
-    onBack: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
     onBookClick: (Long) -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(ReadingTab.LIBRARY) }
@@ -96,7 +96,7 @@ fun ReadingTrackerScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            TabRow(
+            PrimaryTabRow(
                 selectedTabIndex = selectedTab.ordinal,
                 containerColor = MaterialTheme.colorScheme.background
             ) {
@@ -275,12 +275,12 @@ internal fun StatusBadge(status: ReadingStatus) {
     val bgColor = if (isReading) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
     } else {
-        Color(0xFF2E7D32).copy(alpha = 0.18f)
+        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
     }
     val textColor = if (isReading) {
         MaterialTheme.colorScheme.primary
     } else {
-        Color(0xFF66BB6A)
+        MaterialTheme.colorScheme.tertiary
     }
     val label = if (isReading) "Reading" else "Completed"
 

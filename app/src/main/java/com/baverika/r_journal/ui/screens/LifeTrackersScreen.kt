@@ -244,6 +244,7 @@ fun TrackerGridCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
     var showMenu by remember { mutableStateOf(false) }
 
     Card(
@@ -254,7 +255,9 @@ fun TrackerGridCard(
                 onClick = onClick,
                 onLongClick = { showMenu = true }
             ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(tokens.cardRadius),
+        colors = CardDefaults.cardColors(containerColor = tokens.cardContainer),
+        border = tokens.strokeSubtle
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -348,6 +351,7 @@ fun TrackerListCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
     var showMenu by remember { mutableStateOf(false) }
 
     Card(
@@ -357,7 +361,9 @@ fun TrackerListCard(
                 onClick = onClick,
                 onLongClick = { showMenu = true }
             ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(tokens.cardRadius),
+        colors = CardDefaults.cardColors(containerColor = tokens.cardContainer),
+        border = tokens.strokeSubtle
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(

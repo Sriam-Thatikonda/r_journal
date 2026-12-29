@@ -678,12 +678,14 @@ private fun PasswordListItem(
         }
     }
 
+    val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
     Card(
         onClick = { showEditSheet = true },
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = tokens.cardContainer),
+        shape = RoundedCornerShape(tokens.cardRadius),
+        border = tokens.strokeSubtle,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier

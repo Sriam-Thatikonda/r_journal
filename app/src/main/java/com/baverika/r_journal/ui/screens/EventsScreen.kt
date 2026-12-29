@@ -296,17 +296,19 @@ fun EventItem(
         } else null
     }
 
+    val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
     Card(
         onClick = onEdit,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isUrgent) 3.dp else 1.dp),
-        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isUrgent) 2.dp else 0.dp),
+        shape = RoundedCornerShape(tokens.cardRadius),
         colors = CardDefaults.cardColors(
-            containerColor = if (isUrgent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface
+            containerColor = if (isUrgent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else tokens.cardContainer
         ),
-        border = BorderStroke(
-            1.dp,
-            if (isUrgent) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        )
+        border = if (isUrgent) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        } else {
+            tokens.strokeSubtle
+        }
     ) {
         Row(
             modifier = Modifier

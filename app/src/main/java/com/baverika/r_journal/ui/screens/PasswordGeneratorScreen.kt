@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalIconButton
@@ -159,11 +160,12 @@ fun PasswordGeneratorScreen(
         )
 
         if (mode == GeneratorMode.CUSTOM) {
-            ElevatedCard(
+            val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+                shape = RoundedCornerShape(tokens.cardRadius),
+                colors = CardDefaults.cardColors(containerColor = tokens.cardContainer),
+                border = tokens.strokeSubtle
             ) {
                 Column(
                     modifier = Modifier
@@ -263,11 +265,12 @@ fun PasswordGeneratorScreen(
         }
 
         // Quick Save Section Card
-        ElevatedCard(
+        val quickSaveTokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
+        Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+            shape = RoundedCornerShape(quickSaveTokens.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = quickSaveTokens.cardContainer),
+            border = quickSaveTokens.strokeSubtle
         ) {
             Column(
                 modifier = Modifier

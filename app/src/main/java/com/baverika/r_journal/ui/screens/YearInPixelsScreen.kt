@@ -124,11 +124,12 @@ fun YearInPixelsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // --- TOP BAR: YEAR SELECTOR & VIEW MODE TOGGLE ---
+        val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            shape = RoundedCornerShape(tokens.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = tokens.cardContainer),
+            border = tokens.strokeSubtle
         ) {
             Column(
                 modifier = Modifier
@@ -223,11 +224,11 @@ fun YearInPixelsScreen(
             // 52-Week Ribbon View (Horizontal Scrollable Heatmap)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(tokens.cardRadius),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = tokens.cardContainer
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                border = tokens.strokeSubtle
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -344,11 +345,11 @@ fun YearInPixelsScreen(
         // --- MOOD LEGEND CARD ---
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(tokens.cardRadius),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = tokens.cardContainer
             ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            border = tokens.strokeSubtle
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -385,11 +386,11 @@ fun YearInPixelsScreen(
         if (totalEntries > 0) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(tokens.cardRadius),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = tokens.cardContainer
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                border = tokens.strokeSubtle
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(

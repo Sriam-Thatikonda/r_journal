@@ -6,7 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,7 +50,7 @@ fun HabitDetailScreen(
                 title = { Text(habit?.title ?: "Habit Detail") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
             )
@@ -135,11 +135,13 @@ fun MonthDetailGrid(
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
+        val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(tokens.cardRadius),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = tokens.cardContainer
             ),
+            border = tokens.strokeSubtle,
             modifier = Modifier.weight(1f).padding(4.dp)
         ) {
             Column(
@@ -160,10 +162,11 @@ fun MonthDetailGrid(
             }
         }
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(tokens.cardRadius),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = tokens.cardContainer
             ),
+            border = tokens.strokeSubtle,
             modifier = Modifier.weight(1f).padding(4.dp)
         ) {
             Column(
@@ -184,10 +187,11 @@ fun MonthDetailGrid(
             }
         }
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(tokens.cardRadius),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = tokens.cardContainer
             ),
+            border = tokens.strokeSubtle,
             modifier = Modifier.weight(1f).padding(4.dp)
         ) {
             Column(

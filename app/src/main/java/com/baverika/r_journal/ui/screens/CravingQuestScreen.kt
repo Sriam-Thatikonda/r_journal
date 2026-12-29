@@ -50,15 +50,16 @@ fun CravingQuestScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         // Today's Stats Header Card
+        val tokens = com.baverika.r_journal.ui.theme.LocalDesignTokens.current
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(tokens.cardRadius),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                containerColor = tokens.cardContainer
             ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+            border = tokens.strokeSubtle
         ) {
             Row(
                 modifier = Modifier
@@ -175,48 +176,13 @@ fun CravingQuestScreen(
                     .padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Shield,
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Text(
-                        text = "No cravings logged yet",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Text(
-                        text = "When an urge strikes, log it to unlock a delay quest and build self-mastery.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Button(
-                        onClick = { navController.navigate("add_craving") },
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Log First Craving")
-                    }
-                }
+                com.baverika.r_journal.ui.components.EmptyState(
+                    icon = Icons.Default.Shield,
+                    title = "No cravings logged yet",
+                    message = "When an urge strikes, log it to unlock a delay quest and build self-mastery.",
+                    actionLabel = "Log First Craving",
+                    onActionClick = { navController.navigate("add_craving") }
+                )
             }
         } else {
             LazyColumn(

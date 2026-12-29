@@ -1,13 +1,12 @@
 package com.baverika.r_journal.ui.screens
 
 import android.content.Context
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,8 +40,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -78,6 +77,7 @@ private data class ExportModuleItem(
     val onToggle: () -> Unit
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportScreen(
     journalRepo: JournalRepository,
@@ -323,72 +323,101 @@ fun ExportScreen(
 
             else -> {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    Column(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        BackupStatusCard(
-                            lastBackupTimestamp = lastBackupTimestamp,
-                            selectedModuleCount = selectedModuleCount,
-                            totalSelectedRecords = totalSelectedRecords
-                        )
+                        val contentMinHeight = maxHeight
+                        val useScroll = maxHeight < 520.dp
 
-                        ExportFormatSelector(
-                            selectedFormat = selectedFormat,
-                            onSelectFormat = { selectedFormat = it }
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (useScroll) {
+                                        Modifier.verticalScroll(rememberScrollState())
+                                    } else {
+                                        Modifier.height(contentMinHeight)
+                                    }
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = if (selectedFormat == ExportFormat.ZIP) "MODULES TO BACK UP" else "PDF BOOK CONTENT",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            BackupStatusCard(
+                                lastBackupTimestamp = lastBackupTimestamp,
+                                selectedModuleCount = selectedModuleCount,
+                                totalSelectedRecords = totalSelectedRecords
                             )
-                            TextButton(
-                                onClick = toggleAllActive,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Text(
-                                    text = if (allActiveSelected) "Deselect All" else "Select All",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
 
-                        if (selectedFormat == ExportFormat.ZIP) {
-                            CompactExportGroupGrid(title = "Writing", items = writingItems)
-                            CompactExportGroupGrid(title = "Tracking & Reading", items = trackingItems)
-                            ExportGroupCard(title = "Sensitive", items = sensitiveItems)
-                        } else {
-                            ExportGroupCard(title = "Include in PDF", items = pdfItems)
+                            ExportFormatSelector(
+                                selectedFormat = selectedFormat,
+                                onSelectFormat = { selectedFormat = it }
+                            )
+
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Bookmark,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
                                 Text(
-                                    text = "PDF Book exports only Journals and/or Mine. Use ZIP Backup for notes, tasks, reading tracker, and all other modules.",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = if (selectedFormat == ExportFormat.ZIP) "MODULES TO BACK UP" else "PDF BOOK CONTENT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                TextButton(
+                                    onClick = toggleAllActive,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text(
+                                        text = if (allActiveSelected) "Deselect All" else "Select All",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            if (selectedFormat == ExportFormat.ZIP) {
+                                // Distribute remaining vertical space proportionally across the 3 groups
+                                // (2 rows for Writing, 4 rows for Tracking & Reading, 1 row for Sensitive)
+                                AdaptiveExportGroupGrid(
+                                    title = "Writing",
+                                    items = writingItems,
+                                    modifier = if (useScroll) Modifier else Modifier.weight(2f)
+                                )
+                                AdaptiveExportGroupGrid(
+                                    title = "Tracking & Reading",
+                                    items = trackingItems,
+                                    modifier = if (useScroll) Modifier else Modifier.weight(4f)
+                                )
+                                AdaptiveSensitiveGroupCard(
+                                    title = "Sensitive",
+                                    item = sensitiveItems.first(),
+                                    modifier = if (useScroll) Modifier else Modifier.weight(1.15f)
+                                )
+                            } else {
+                                ExportGroupCard(title = "Include in PDF", items = pdfItems)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bookmark,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "PDF Book exports only Journals and/or Mine. Use ZIP Backup for notes, tasks, reading tracker, and all other modules.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -402,8 +431,8 @@ fun ExportScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -445,7 +474,7 @@ fun ExportScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(46.dp)
+                                    .height(50.dp)
                             ) {
                                 Icon(
                                     imageVector = if (selectedFormat == ExportFormat.ZIP) Icons.Default.Upload else Icons.Default.PictureAsPdf,
@@ -553,13 +582,13 @@ private fun BackupStatusCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .background(
                         if (hasBackedUp) {
@@ -589,7 +618,7 @@ private fun BackupStatusCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = if (hasBackedUp) "Last backup: $statusText" else "No backups yet",
@@ -599,8 +628,8 @@ private fun BackupStatusCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$selectedModuleCount modules · $totalSelectedRecords records",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "$selectedModuleCount modules ready · $totalSelectedRecords records",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -608,94 +637,50 @@ private fun BackupStatusCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExportFormatSelector(
     selectedFormat: ExportFormat,
     onSelectFormat: (ExportFormat) -> Unit
 ) {
-    val tokens = LocalDesignTokens.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = tokens.cardContainer,
-        border = tokens.strokeSubtle
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FormatOptionChip(
-                label = "ZIP Backup",
-                icon = Icons.Default.Archive,
-                isSelected = selectedFormat == ExportFormat.ZIP,
-                onClick = { onSelectFormat(ExportFormat.ZIP) },
-                modifier = Modifier.weight(1f)
-            )
-            FormatOptionChip(
-                label = "PDF Book",
-                icon = Icons.Default.PictureAsPdf,
-                isSelected = selectedFormat == ExportFormat.PDF,
-                onClick = { onSelectFormat(ExportFormat.PDF) },
-                modifier = Modifier.weight(1f)
-            )
+    val options = listOf(
+        Triple(ExportFormat.ZIP, "ZIP Backup", Icons.Default.Archive),
+        Triple(ExportFormat.PDF, "PDF Book", Icons.Default.PictureAsPdf)
+    )
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (format, label, icon) ->
+            val selected = selectedFormat == format
+            SegmentedButton(
+                selected = selected,
+                onClick = { onSelectFormat(format) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                icon = {
+                    SegmentedButtonDefaults.Icon(active = selected) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(SegmentedButtonDefaults.IconSize)
+                        )
+                    }
+                }
+            ) {
+                Text(label, maxLines = 1)
+            }
         }
     }
 }
 
 @Composable
-private fun FormatOptionChip(
-    label: String,
-    icon: ImageVector,
-    isSelected: Boolean,
-    onClick: () -> Unit,
+private fun AdaptiveExportGroupGrid(
+    title: String,
+    items: List<ExportModuleItem>,
     modifier: Modifier = Modifier
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
-        label = "formatBg"
-    )
-    val contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = bgColor,
-        border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) else null
+    val rows = items.chunked(2)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 12.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompactExportGroupGrid(
-    title: String,
-    items: List<ExportModuleItem>
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelSmall,
@@ -703,16 +688,23 @@ private fun CompactExportGroupGrid(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 4.dp)
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items.chunked(2).forEach { rowItems ->
+        Column(
+            modifier = Modifier.weight(1f, fill = true),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            rows.forEach { rowItems ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = true),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowItems.forEach { item ->
-                        CompactExportModuleChip(
+                        M3ExportFilterChip(
                             item = item,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                     }
                     if (rowItems.size == 1) {
@@ -725,82 +717,100 @@ private fun CompactExportGroupGrid(
 }
 
 @Composable
-private fun CompactExportModuleChip(
+private fun M3ExportFilterChip(
     item: ExportModuleItem,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalDesignTokens.current
-    val bgColor = if (item.isSelected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-    } else {
-        tokens.cardContainer
-    }
-    val borderStroke = if (item.isSelected) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-    } else {
-        tokens.strokeSubtle
-    }
-    val iconTint = if (item.isSelected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-    }
-
-    Surface(
+    FilterChip(
+        selected = item.isSelected,
         onClick = item.onToggle,
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        border = borderStroke,
-        modifier = modifier
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = tokens.cardContainer,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = item.isSelected,
+            borderColor = tokens.borderSubtle,
+            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+            borderWidth = 1.dp,
+            selectedBorderWidth = 1.dp
+        ),
+        leadingIcon = {
+            Icon(
+                imageVector = if (item.isSelected) Icons.Default.Check else item.icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+        },
+        label = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (item.isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = item.count.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (item.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun AdaptiveSensitiveGroupCard(
+    title: String,
+    item: ExportModuleItem,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalDesignTokens.current
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .weight(1f, fill = true),
+            shape = RoundedCornerShape(tokens.cardRadius),
+            colors = CardDefaults.cardColors(containerColor = tokens.cardContainer),
+            border = if (item.isSelected) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+            } else {
+                tokens.strokeSubtle
+            }
         ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (item.isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (item.isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = item.count.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (item.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(if (item.isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .border(
-                        width = 1.5.dp,
-                        color = if (item.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        shape = CircleShape
-                    ),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                if (item.isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(11.dp)
-                    )
-                }
+                ExportModuleRow(item = item)
             }
         }
     }
@@ -815,7 +825,7 @@ private fun ExportGroupCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 4.dp)
@@ -852,14 +862,19 @@ private fun ExportModuleRow(item: ExportModuleItem) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = item.onToggle)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = 56.dp)
+            .toggleable(
+                value = item.isSelected,
+                role = Role.Checkbox,
+                onValueChange = { item.onToggle() }
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(
                     if (item.isSelected) {
@@ -918,27 +933,10 @@ private fun ExportModuleRow(item: ExportModuleItem) {
             )
         }
 
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(if (item.isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                .border(
-                    width = 1.5.dp,
-                    color = if (item.isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (item.isSelected) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
+        Checkbox(
+            checked = item.isSelected,
+            onCheckedChange = null
+        )
     }
 }
 
