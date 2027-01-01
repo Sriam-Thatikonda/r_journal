@@ -125,6 +125,7 @@ fun StopwatchScreen(
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var showRunningResetDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { message ->
@@ -336,8 +337,8 @@ fun StopwatchScreen(
                             Text(
                                 text = when (uiState.status) {
                                     StopwatchUiStatus.IDLE -> "Tap dial or Start to begin ${uiState.selectedActivity.displayName.lowercase()}."
-                                    StopwatchUiStatus.RUNNING -> "Tap dial to stop • Lap to split • Reset saves."
-                                    StopwatchUiStatus.PAUSED -> "Tap Start to resume, or Reset to save."
+                                    StopwatchUiStatus.RUNNING -> "Tap dial to stop • Lap to split • Reset asks to save/discard."
+                                    StopwatchUiStatus.PAUSED -> "Tap Resume to continue, or Save & Reset to finish."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
@@ -436,11 +437,57 @@ fun StopwatchScreen(
                     },
                     onReset = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.onResetClick()
+                        if (uiState.status == StopwatchUiStatus.RUNNING) {
+                            showRunningResetDialog = true
+                        } else {
+                            viewModel.onResetClick()
+                        }
                     }
                 )
             }
         }
+    }
+
+    if (showRunningResetDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showRunningResetDialog = false },
+            title = { Text("End Active Session?") },
+            text = {
+                Text(
+                    "Save this ${uiState.selectedActivity.displayName.lowercase()} session (${StopwatchEngine.formatStopwatchTime(uiState.elapsedMillis)}) to history, or discard it?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRunningResetDialog = false
+                        viewModel.onResetClick()
+                    }
+                ) {
+                    Text("Save & Reset")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { showRunningResetDialog = false }
+                    ) {
+                        Text("Keep Going")
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            showRunningResetDialog = false
+                            viewModel.onDiscardClick()
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text("Discard")
+                    }
+                }
+            }
+        )
     }
 }
 
@@ -826,6 +873,7 @@ private fun StopwatchChronometerDial(
                     ) {
                         Text(
                             text = String.format(
+                                java.util.Locale.getDefault(),
                                 "Lap #%02d +%s",
                                 lapCount + 1,
                                 StopwatchEngine.formatStopwatchTime(currentLapElapsedMillis)
@@ -908,7 +956,7 @@ private fun StopwatchMorphingControls(
                     contentPadding = PaddingValues(horizontal = 24.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(88.dp)
+                        .height(84.dp)
                         .pressScale()
                 ) {
                     Icon(
@@ -924,58 +972,63 @@ private fun StopwatchMorphingControls(
                     )
                 }
 
-                FilledTonalButton(
-                    onClick = onReset,
-                    shape = secondaryShape,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = tokens.cardElevated,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    border = tokens.strokeSubtle,
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp)
-                        .pressScale()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Reset",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                    FilledTonalButton(
+                        onClick = onLap,
+                        shape = secondaryShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = tokens.cardElevated,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        border = tokens.strokeSubtle,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .height(58.dp)
+                            .pressScale()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Flag,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Lap",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
 
-                FilledTonalButton(
-                    onClick = onLap,
-                    shape = secondaryShape,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = tokens.cardElevated,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    border = tokens.strokeSubtle,
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp)
-                        .pressScale()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Flag,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Lap",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
-                    )
+                    FilledTonalButton(
+                        onClick = onReset,
+                        shape = secondaryShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = tokens.cardContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        border = tokens.strokeSubtle,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(58.dp)
+                            .pressScale()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Reset",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
@@ -990,7 +1043,7 @@ private fun StopwatchMorphingControls(
                     contentPadding = PaddingValues(horizontal = 24.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(92.dp)
+                        .height(84.dp)
                         .pressScale()
                 ) {
                     Icon(
@@ -1000,7 +1053,7 @@ private fun StopwatchMorphingControls(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Start",
+                        text = "Resume",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1017,7 +1070,7 @@ private fun StopwatchMorphingControls(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
+                        .height(58.dp)
                         .pressScale()
                 ) {
                     Icon(
@@ -1027,7 +1080,7 @@ private fun StopwatchMorphingControls(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Reset",
+                        text = "Save & Reset",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium
                     )
@@ -1056,7 +1109,7 @@ private fun LapRowCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = String.format("#%02d", lap.lapNumber),
+                text = String.format(java.util.Locale.getDefault(), "#%02d", lap.lapNumber),
                 style = MaterialTheme.typography.labelLarge,
                 fontFamily = JetBrainsMonoFamily,
                 fontWeight = FontWeight.Bold,

@@ -19,6 +19,9 @@ object AppNotificationManager {
     const val CHANNEL_JOURNAL = "journal_reminders"
     const val CHANNEL_EVENTS = "event_reminders"
 
+    const val GROUP_TASKS = "group_task_reminders"
+
+    const val NOTIF_ID_TASK_GROUP_SUMMARY = 1000
     const val NOTIF_ID_DAILY_TASK_SUMMARY = 1001
     const val NOTIF_ID_OVERDUE_TASKS = 1002
     const val NOTIF_ID_HABIT_REVIEW = 2001
@@ -109,11 +112,13 @@ object AppNotificationManager {
     fun showTaskReminder(
         context: Context,
         taskId: String,
-        taskTitle: String
+        taskTitle: String,
+        priorityLabel: String? = null,
+        subtitle: String? = null
     ) {
         createChannels(context)
         val notifId = taskId.hashCode()
-        val safeReqBase = (notifId and 0x3FFFFFFF) * 2
+        val safeReqBase = (notifId and 0x1FFFFFFF) * 4
         val contentIntent = createNavPendingIntent(context, "edit_task/$taskId", notifId)
 
         // Mark Done Action
@@ -143,38 +148,71 @@ object AppNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Snooze Tomorrow 9 AM Action
+        val tomorrowIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_TASK_SNOOZE_TOMORROW
+            putExtra(NotificationActionReceiver.EXTRA_TASK_ID, taskId)
+            putExtra(NotificationActionReceiver.EXTRA_TASK_TITLE, taskTitle)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+        }
+        val tomorrowPendingIntent = PendingIntent.getBroadcast(
+            context,
+            safeReqBase + 3,
+            tomorrowIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val displayTitle = if (!priorityLabel.isNullOrBlank()) "$priorityLabel · $taskTitle" else taskTitle
+        val displayBody = subtitle?.takeIf { it.isNotBlank() } ?: "Task reminder"
+
         val notification = NotificationCompat.Builder(context, CHANNEL_TASKS)
             .setSmallIcon(R.drawable.ic_task_notification)
-            .setContentTitle("Task Reminder")
-            .setContentText(taskTitle)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(taskTitle))
+            .setContentTitle(displayTitle)
+            .setContentText(displayBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
+            .setGroup(GROUP_TASKS)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(createPublicVersion(context, CHANNEL_TASKS, "Task Reminder"))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
-            .addAction(R.drawable.ic_task_notification, "Mark Done", donePendingIntent)
-            .addAction(R.drawable.ic_task_notification, "Snooze 1h", snoozePendingIntent)
+            .addAction(0, "Mark Done", donePendingIntent)
+            .addAction(0, "Snooze 1h", snoozePendingIntent)
+            .addAction(0, "Tomorrow", tomorrowPendingIntent)
             .build()
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(notifId, notification)
+
+        // Group summary so multiple active task reminders stack cleanly
+        val summary = NotificationCompat.Builder(context, CHANNEL_TASKS)
+            .setSmallIcon(R.drawable.ic_task_notification)
+            .setContentTitle("Task Reminders")
+            .setContentText("Tap to view your tasks")
+            .setGroup(GROUP_TASKS)
+            .setGroupSummary(true)
+            .setContentIntent(createNavPendingIntent(context, "tasks", NOTIF_ID_TASK_GROUP_SUMMARY))
+            .setAutoCancel(true)
+            .build()
+        notificationManager.notify(NOTIF_ID_TASK_GROUP_SUMMARY, summary)
     }
 
     fun showDailyTaskSummary(context: Context, count: Int, sampleTitles: List<String>) {
         createChannels(context)
         val contentIntent = createNavPendingIntent(context, "tasks", NOTIF_ID_DAILY_TASK_SUMMARY)
-        val bigText = if (sampleTitles.isNotEmpty()) {
-            "You have $count task${if (count > 1) "s" else ""} due today:\n• " + sampleTitles.take(3).joinToString("\n• ")
-        } else {
-            "You have $count task${if (count > 1) "s" else ""} due today"
+        val title = "Today · $count task${if (count > 1) "s" else ""}"
+
+        val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
+        sampleTitles.take(5).forEach { inboxStyle.addLine("• $it") }
+        if (count > 5) {
+            inboxStyle.setSummaryText("+${count - 5} more due today")
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_TASKS)
             .setSmallIcon(R.drawable.ic_task_notification)
-            .setContentTitle("Today's Tasks")
-            .setContentText("You have $count task${if (count > 1) "s" else ""} scheduled for today")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setContentTitle(title)
+            .setContentText(sampleTitles.firstOrNull() ?: "$count task${if (count > 1) "s" else ""} scheduled for today")
+            .setStyle(inboxStyle)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(createPublicVersion(context, CHANNEL_TASKS, "Today's Tasks"))
@@ -186,19 +224,28 @@ object AppNotificationManager {
         notificationManager.notify(NOTIF_ID_DAILY_TASK_SUMMARY, notification)
     }
 
-    fun showOverdueTasks(context: Context, count: Int) {
+    fun showOverdueTasks(context: Context, count: Int, sampleTitles: List<String> = emptyList()) {
         createChannels(context)
         val contentIntent = createNavPendingIntent(context, "tasks", NOTIF_ID_OVERDUE_TASKS)
+        val title = "Overdue · $count task${if (count > 1) "s" else ""}"
+
+        val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
+        sampleTitles.take(3).forEach { inboxStyle.addLine("• $it") }
+        if (count > 3) {
+            inboxStyle.setSummaryText("+${count - 3} more overdue")
+        }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_TASKS)
             .setSmallIcon(R.drawable.ic_task_notification)
-            .setContentTitle("Overdue Tasks")
-            .setContentText("You have $count overdue task${if (count > 1) "s" else ""}")
+            .setContentTitle(title)
+            .setContentText(sampleTitles.firstOrNull() ?: "You have $count overdue task${if (count > 1) "s" else ""}")
+            .setStyle(if (sampleTitles.isNotEmpty()) inboxStyle else null)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(createPublicVersion(context, CHANNEL_TASKS, "Overdue Tasks"))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
+            .addAction(0, "View Tasks", contentIntent)
             .build()
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -208,26 +255,81 @@ object AppNotificationManager {
     // --- 2. HABITS ---
 
     fun showHabitReview(context: Context, pendingCount: Int, pendingHabitNames: String) {
+        val names = pendingHabitNames.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        showHabitReview(context, pendingCount, names, singleHabitId = null, singleHabitDateMillis = 0L)
+    }
+
+    fun showHabitReview(
+        context: Context,
+        pendingCount: Int,
+        pendingHabitNames: List<String>,
+        singleHabitId: String? = null,
+        singleHabitDateMillis: Long = 0L
+    ) {
         createChannels(context)
         val contentIntent = createNavPendingIntent(context, "habits", NOTIF_ID_HABIT_REVIEW)
 
-        val title = "🔥 Keep Your Habit Streak Alive!"
-        val text = "You have $pendingCount habit${if (pendingCount > 1) "s" else ""} pending today: $pendingHabitNames. Check them off before midnight!"
+        val title = if (pendingCount == 1 && pendingHabitNames.isNotEmpty()) {
+            "Habit check-in · ${pendingHabitNames.first()}"
+        } else {
+            "Evening Check-in · $pendingCount habits left"
+        }
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_HABITS)
+        val summaryLine = if (pendingCount == 1) {
+            "Not checked off yet today"
+        } else {
+            pendingHabitNames.take(2).joinToString(", ")
+        }
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_HABITS)
             .setSmallIcon(R.drawable.ic_task_notification)
             .setContentTitle(title)
-            .setContentText("You have $pendingCount habit${if (pendingCount > 1) "s" else ""} remaining today")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentText(summaryLine)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(createPublicVersion(context, CHANNEL_HABITS, "Habit Check-in"))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
-            .build()
+
+        if (pendingCount > 1 && pendingHabitNames.isNotEmpty()) {
+            val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
+            pendingHabitNames.take(5).forEach { inboxStyle.addLine("• $it") }
+            if (pendingCount > 5) {
+                inboxStyle.setSummaryText("+${pendingCount - 5} more left today")
+            }
+            builder.setStyle(inboxStyle)
+        }
+
+        if (pendingCount == 1 && singleHabitId != null) {
+            val doneIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_HABIT_MARK_DONE
+                putExtra(NotificationActionReceiver.EXTRA_HABIT_ID, singleHabitId)
+                putExtra(NotificationActionReceiver.EXTRA_DATE_MILLIS, singleHabitDateMillis)
+                putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, NOTIF_ID_HABIT_REVIEW)
+            }
+            val donePi = PendingIntent.getBroadcast(
+                context,
+                NOTIF_ID_HABIT_REVIEW * 10 + 1,
+                doneIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "Done", donePi)
+        }
+
+        val snoozeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_HABIT_SNOOZE
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, NOTIF_ID_HABIT_REVIEW)
+        }
+        val snoozePi = PendingIntent.getBroadcast(
+            context,
+            NOTIF_ID_HABIT_REVIEW * 10 + 2,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(0, "Remind in 1h", snoozePi)
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(NOTIF_ID_HABIT_REVIEW, notification)
+        notificationManager.notify(NOTIF_ID_HABIT_REVIEW, builder.build())
     }
 
     // --- 3. BACKUP ---

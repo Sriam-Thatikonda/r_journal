@@ -69,9 +69,11 @@ class DailyNudgeWorker(
                 val todayStart = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val todayEnd = todayStart + 24 * 60 * 60 * 1000L
                 val upcomingTasks = db.taskDao().getUpcomingTasksSync(100)
-                val todayTasks = upcomingTasks.filter { task ->
-                    task.dueDate != null && task.dueDate in todayStart until todayEnd && !task.isCompleted
-                }
+                val todayTasks = upcomingTasks
+                    .filter { task ->
+                        task.dueDate != null && task.dueDate in todayStart until todayEnd && !task.isCompleted
+                    }
+                    .sortedBy { it.priority.ordinal }
                 if (todayTasks.isNotEmpty()) {
                     AppNotificationManager.showDailyTaskSummary(
                         applicationContext,
@@ -89,14 +91,20 @@ class DailyNudgeWorker(
                 val scheduledToday = activeHabits.filter { it.frequency.contains(dayOfWeek) }
                 val todayStart = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val todayLogs = db.habitDao().getHabitLogsForDateSync(todayStart)
-                val completedHabitIds = todayLogs.map { it.habitId }.toSet()
+                val completedHabitIds = todayLogs
+                    .filter { it.isCompleted }
+                    .map { it.habitId }
+                    .toSet()
                 val pendingHabits = scheduledToday.filter { it.id !in completedHabitIds }
 
                 if (pendingHabits.isNotEmpty()) {
+                    val singleHabit = pendingHabits.singleOrNull()
                     AppNotificationManager.showHabitReview(
-                        applicationContext,
+                        context = applicationContext,
                         pendingCount = pendingHabits.size,
-                        pendingHabitNames = pendingHabits.take(3).joinToString(", ") { it.title }
+                        pendingHabitNames = pendingHabits.map { it.title },
+                        singleHabitId = singleHabit?.id,
+                        singleHabitDateMillis = todayStart
                     )
                     settingsRepo.lastHabitNotifiedDate = todayDateStr
                 }

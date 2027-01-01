@@ -148,10 +148,28 @@ class TaskReminderWorker(
         val task = db.taskDao().getTaskById(taskId)
         
         if (task != null && !task.isCompleted) {
+            val priorityLabel = when (task.priority) {
+                com.baverika.r_journal.data.local.entity.TaskPriority.HIGH -> "High"
+                com.baverika.r_journal.data.local.entity.TaskPriority.MEDIUM -> null
+                com.baverika.r_journal.data.local.entity.TaskPriority.LOW -> "Low"
+            }
+            val dueText = task.dueDate?.let { dueMillis ->
+                java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+                    .format(java.util.Date(dueMillis))
+            }
+            val categoryName = task.categoryId?.let { catId ->
+                db.taskDao().getCategoryById(catId)?.name
+            }
+            val subtitle = listOfNotNull(dueText?.let { "Due $it" }, categoryName)
+                .joinToString(" • ")
+                .ifBlank { null }
+
             AppNotificationManager.showTaskReminder(
                 context = applicationContext,
                 taskId = taskId,
-                taskTitle = taskTitle
+                taskTitle = taskTitle,
+                priorityLabel = priorityLabel,
+                subtitle = subtitle
             )
         }
         
@@ -173,7 +191,8 @@ class TaskReminderWorker(
         if (overdueTasks.isNotEmpty()) {
             AppNotificationManager.showOverdueTasks(
                 context = applicationContext,
-                count = overdueTasks.size
+                count = overdueTasks.size,
+                sampleTitles = overdueTasks.sortedBy { it.priority.ordinal }.map { it.title }
             )
         }
         

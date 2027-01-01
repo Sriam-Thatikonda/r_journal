@@ -179,6 +179,17 @@ class StopwatchViewModel(
         }
     }
 
+    fun onDiscardClick() {
+        val active = repository.activeState.value ?: return
+        viewModelScope.launch {
+            if (active.isRunning) {
+                repository.pause()
+            }
+            repository.discardAndReset()
+            _events.tryEmit("Session discarded")
+        }
+    }
+
     fun dismissRebootNotice() {
         repository.dismissRebootRecoveredNotice()
     }
